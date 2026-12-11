@@ -2179,8 +2179,9 @@ function buildFE() {
   let vmax = 1e-9; for (const v of vv) vmax = Math.max(vmax, Math.abs(v));
   const cval = v => (div ? 0.5 + 0.5 * v / vmax : FEQ === 's3' ? Math.max(0, -v) / vmax : Math.max(0, v) / vmax);
   const pos = [], col = [], edge = [];
+  const S0 = SEL !== null ? M.shells[SEL] : null;
   M.shells.forEach((s, k) => {
-    const c = feLin(feRGB(cval(vv[k]))), q = s.ids.map(P);
+    const c0 = feLin(feRGB(cval(vv[k]))), c = S0 && s.i !== S0.i && s.j !== S0.j ? c0.map(x => x * 0.08) : c0, q = s.ids.map(P);
     [0, 1, 2, 0, 2, 3].forEach(i => { pos.push(...q[i]); col.push(...c); });
     for (let i = 0; i < 4; i++) edge.push(...q[i], ...q[(i + 1) % 4]);
   });
@@ -2197,7 +2198,8 @@ function buildFE() {
     for (let j = 0; j < M.nz; j++) hl.push(...P(M.id(s.i, j)), ...P(M.id(s.i, j + 1)), ...P(M.id(s.i + 1, j)), ...P(M.id(s.i + 1, j + 1)));
     for (let i = 0; i < M.nx; i++) hl.push(...P(M.id(i, s.j)), ...P(M.id(i + 1, s.j)), ...P(M.id(i, s.j + 1)), ...P(M.id(i + 1, s.j + 1)));
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hl, 3));
-    const hm = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false })); hm.renderOrder = 14; g.add(hm);
+    const hm = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthTest: false })); hm.renderOrder = 11; g.add(hm);
+    g.add(diag3D(s, Vw, P));
   }
   g.add(feGlyphs(P));
   V.feGroup = g; V.scene.add(g); V.feMesh = mesh; VW = { sc, sc0, vmax, vv, Vw };
@@ -2224,6 +2226,38 @@ function feViewUI() {
     `<span class="fecmb">${Vw.single ? esc(Vw.lab) : `${esc(Vw.lab)}, ${fmt(Vw.n)} Kombinationen · Verformung aus ${esc(Vw.uLab)}`}</span>`;
 }
 /* Schnitte durch Kragträger (Spalte i) und Bogen (Reihe j) des gewählten Elements */
+/* Spannungsverlauf direkt an der Mauer entlang des gewählten Kragträgers und Bogens:
+   Ordinate in der Mauerfläche (Kragträger: seitlich in Bogenrichtung, Bogen: lotrecht), damit sie von vorne lesbar ist;
+   blau Wasserseite, orange Luftseite, gestrichelt min. */
+function diag3D(s, Vw, P) {
+  const M = R.M, q = FEQ === 'u' ? 's3' : FEQ, both = (q === 'h' || q === 'v') && !Vw.single;
+  const ser = (f, which) => { if (Vw.single) return vals(Vw, q, f); const E = Vw.env, nm = q === 's1' ? 's1max' : q === 's3' ? 's3min' : q + which; return E[nm + f]; };
+  const lines = []; for (const f of ['U', 'D']) { lines.push({ f, d: false, v: ser(f, both ? 'max' : '') }); if (both) lines.push({ f, d: true, v: ser(f, 'min') }); }
+  const col = M.shells.map((o, k) => [o, k]).filter(([o]) => o.i === s.i).sort((a, b) => a[0].j - b[0].j);
+  const row = M.shells.map((o, k) => [o, k]).filter(([o]) => o.j === s.j).sort((a, b) => a[0].i - b[0].i);
+  let amp = 1e-9; for (const l of lines) for (const [, k] of [...col, ...row]) amp = Math.max(amp, Math.abs(l.v[k]));
+  const Hd = 0.15 * R.G.H / amp, unit = v => { const L = Math.hypot(...v) || 1; return v.map(x => x / L); };
+  const geo = o => { const q4 = o.ids.map(P), c = [0, 1, 2].map(a => (q4[0][a] + q4[1][a] + q4[2][a] + q4[3][a]) / 4);
+    const d1 = [0, 1, 2].map(a => q4[2][a] - q4[0][a]), d2 = [0, 1, 2].map(a => q4[3][a] - q4[1][a]);
+    let n = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]]; const L = Math.hypot(...n) || 1; n = n.map(x => x / L); if (n[2] < 0) n = n.map(x => -x);
+    const ta = unit([0, 1, 2].map(a => q4[1][a] + q4[2][a] - q4[0][a] - q4[3][a])), tv = unit([0, 1, 2].map(a => q4[3][a] + q4[2][a] - q4[0][a] - q4[1][a]));
+    return { c: c.map((x, a) => x + n[a] * 0.6), n, ta, tv }; };
+  const dg = new THREE.Group(), cl = { U: 0x5fb4ff, D: 0xffb347 };
+  for (const list of [col, row]) {
+    const gs = list.map(([o]) => geo(o)), dk = list === col ? 'ta' : 'tv';
+    for (const l of lines) {
+      const T = list.map(([, k], i) => gs[i].c.map((x, a) => x + gs[i][dk][a] * l.v[k] * Hd)), fill = [], line = [];
+      for (let i = 0; i < list.length - 1; i++) { const B0 = gs[i].c, B1 = gs[i + 1].c; fill.push(...B0, ...T[i], ...T[i + 1], ...B0, ...T[i + 1], ...B1); line.push(...T[i], ...T[i + 1]); }
+      line.push(...gs[0].c, ...T[0], ...gs[list.length - 1].c, ...T[list.length - 1]);
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fill, 3));
+      const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: cl[l.f], transparent: true, opacity: l.d ? 0.18 : 0.45, side: THREE.DoubleSide, depthTest: false, depthWrite: false })); fm.renderOrder = 12; dg.add(fm);
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+      const lm = new THREE.LineSegments(lg, l.d ? new THREE.LineDashedMaterial({ color: cl[l.f], dashSize: 1.2, gapSize: 0.8, depthTest: false }) : new THREE.LineBasicMaterial({ color: cl[l.f], depthTest: false }));
+      if (l.d) lm.computeLineDistances(); lm.renderOrder = 13; dg.add(lm);
+    }
+  }
+  return dg;
+}
 function feSelect(k) {
   SEL = k; FEK = '';
   if (k === null) { buildFE(); if (FESIT === 'wl') wlPanel(); else $('memb').hidden = true; return; }

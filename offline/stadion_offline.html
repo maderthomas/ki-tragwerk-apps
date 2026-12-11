@@ -2281,7 +2281,12 @@ function buildFE() {
   const cval = v => q === 'eta' ? null : div ? 0.5 + 0.5 * v / vmax : v / vmax;
   const col = (e, k) => { const v = vv[ST_NS * e + k]; return q === 'eta' ? etaLin(v) : feLin(feRGB(cval(v))); };
   const dim = e => { const E = M.els[e]; return E.grp === 'girder' ? [1.0, 0.8] : E.circ ? [0.45, 0.45] : [0.7, 0.7]; };
-  const g = new THREE.Group(), geo = memberGeo(e => { const d = hermite(M.els[e], u); return ptsLin(e).map((x, k) => [x[0] + sc * d[k][0], x[1] + sc * d[k][1], x[2] + sc * d[k][2]]); }, col, dim);
+  // gewählter Rahmen oder Ring: diese Stäbe hervorheben, den Rest abdunkeln
+  const E0s = SEL !== null ? M.els[SEL] : null, hlSet = new Set();
+  if (E0s) M.els.forEach((E, e) => { if (E0s.circ ? (E.circ && E.grp === E0s.grp && (E.k ?? E.j) === (E0s.k ?? E0s.j)) : (!E.circ && E.i === E0s.i)) hlSet.add(e); });
+  const colS = E0s ? (e, k) => hlSet.has(e) ? col(e, k) : [0.05, 0.055, 0.055] : col;
+  const defPts = e => { const d = hermite(M.els[e], u); return ptsLin(e).map((x, k) => [x[0] + sc * d[k][0], x[1] + sc * d[k][1], x[2] + sc * d[k][2]]); };
+  const g = new THREE.Group(), geo = memberGeo(defPts, colS, dim);
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); g.add(mesh);
   // unverformt als Linien
   const ul = []; M.els.forEach(E => ul.push(...M.nodes[E.a], ...M.nodes[E.b]));
@@ -2292,16 +2297,42 @@ function buildFE() {
     M.els.forEach(E => { if (E0.circ ? (E.circ && E.grp === E0.grp && (E.k ?? E.j) === (E0.k ?? E0.j)) : (!E.circ && E.i === E0.i)) hl.push(...P(E.a), ...P(E.b)); });
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hl, 3));
     const hm = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false })); hm.renderOrder = 14; g.add(hm);
+    if (q !== 'u') g.add(diag3D(hlSet, q, Vw, vv, defPts));
   }
   g.add(feGlyphs(P));
   V.feGroup = g; V.scene.add(g); V.feMesh = mesh; VW = { sc, sc0, vmax, vv, Vw, q };
 }
 let VW = null;
+/* Schnittgrößenverlauf direkt an den gewählten Stäben (wie Skelettbau): max orange, min blau gestrichelt.
+   Ordinate in der Haupttragebene (ey) für N, M, η, quer (ez) für M quer; Dach und Tribüne je eigener Maßstab. */
+function diag3D(hl, q, Vw, vv, defPts) {
+  const M = R.M, p = R.p, roof = new Set(['girder', 'back', 'purlin', 'ring']);
+  const lo = !Vw.single && q !== 'eta' ? (() => { const s0 = FEE; FEE = s0 === 'min' ? 'max' : 'min'; const o = vals(Vw, q); FEE = s0; return o; })() : null;
+  const cat = e => roof.has(M.els[e].grp) ? 0 : 1, mx = [1e-9, 1e-9];
+  hl.forEach(e => { for (let j = 0; j < ST_NS; j++) mx[cat(e)] = Math.max(mx[cat(e)], Math.abs(vv[ST_NS * e + j]), lo ? Math.abs(lo[ST_NS * e + j]) : 0); });
+  const Hc = [Math.max(4, 0.22 * p.Lk), Math.max(3.5, 0.22 * p.Dt)];
+  const dg = new THREE.Group(), add = (arr, color, dashed) => {
+    const fill = [], line = [];
+    hl.forEach(e => {
+      const E = M.els[e], dir = q === 'My' ? E.R[2] : E.R[1], B = defPts(e), f = -Hc[cat(e)] / mx[cat(e)];
+      const T = B.map((x, j) => { const v = arr[ST_NS * e + j] * f; return [x[0] + dir[0] * v, x[1] + dir[1] * v, x[2] + dir[2] * v]; });
+      for (let j = 0; j < ST_NS - 1; j++) { fill.push(...B[j], ...T[j], ...T[j + 1], ...B[j], ...T[j + 1], ...B[j + 1]); line.push(...T[j], ...T[j + 1]); }
+      line.push(...B[0], ...T[0], ...B[ST_NS - 1], ...T[ST_NS - 1]);
+    });
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fill, 3));
+    const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: dashed ? 0.22 : 0.42, side: THREE.DoubleSide, depthTest: false, depthWrite: false })); fm.renderOrder = 12; dg.add(fm);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+    const lm = new THREE.LineSegments(lg, dashed ? new THREE.LineDashedMaterial({ color, dashSize: 0.6, gapSize: 0.4, depthTest: false }) : new THREE.LineBasicMaterial({ color, depthTest: false }));
+    if (dashed) lm.computeLineDistances(); lm.renderOrder = 13; dg.add(lm);
+  };
+  add(vv, q === 'eta' ? 0x7ee787 : 0xffb347, false); if (lo) add(lo, 0x5fb4ff, true);
+  return dg;
+}
 function feLegend() {
   if (!VW) return '';
   const q = VW.q, mm = !VW.Vw.single && q !== 'eta' && q !== 'u' ? ' ' + FEE : '';
   const scale = q === 'eta' ? `<span>η 0</span><span class="ramp"></span><span>1,0 <span style="color:#e5382a">■ &gt; 1</span></span>` : q === 'u' ? `<span>0</span><span class="ramp fe"></span><span>${fmt(VW.vmax, 0)} mm</span>` : `<span>−${fmt(VW.vmax)}</span><span class="ramp fe"></span><span>${fmt(VW.vmax)} ${QUNIT[q]}</span>`;
-  return `<span>${fmt(R.M.els.length)} Stäbe, ${fmt(R.ms / 1000, 2)} s · Verformung ×${fmt(VW.sc)} · ${QLAB[q]}${mm}${q === 'Mz' && FEQ === 'eta' ? ' (η nur für GZT-Zustände)' : ''}:</span>${scale}<span>· anklicken: Rahmenschnitt</span>`;
+  return `<span>${fmt(R.M.els.length)} Stäbe, ${fmt(R.ms / 1000, 2)} s · Verformung ×${fmt(VW.sc)} · ${QLAB[q]}${mm}${q === 'Mz' && FEQ === 'eta' ? ' (η nur für GZT-Zustände)' : ''}:</span>${scale}<span>· Stab anklicken: Verlauf am Rahmen bzw. Ring</span>`;
 }
 function feViewUI() {
   const fe = mode === 'fe', box = $('femodes'); box.hidden = !fe; if (!R || box.hidden) return;
