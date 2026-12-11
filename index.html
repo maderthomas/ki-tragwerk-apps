@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vier Tragwerke. Ein Tag. – KI-unterstützte Tragwerksmodellierung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#1d1d1f; --fog:#6e6e73; --green:#00aa5a; --green-d:#00784a; --orange:#d64824; --panel:#f5f5f7; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:Inter, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#fff; -webkit-font-smoothing:antialiased; }
+  header { padding:72px 24px 40px; max-width:1180px; margin:0 auto; }
+  .kicker { color:var(--green); font-weight:600; font-size:15px; letter-spacing:.02em; }
+  h1 { font-weight:200; font-size:clamp(44px, 8vw, 88px); line-height:1.02; letter-spacing:-.02em; margin-top:10px; }
+  h1 span { background:linear-gradient(90deg, var(--green), #008c96); -webkit-background-clip:text; background-clip:text; color:transparent; font-weight:300; }
+  .lead { color:var(--fog); font-size:clamp(17px, 2.2vw, 21px); font-weight:300; max-width:760px; margin-top:18px; line-height:1.45; }
+  main { max-width:1180px; margin:0 auto; padding:8px 24px 40px; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:22px; }
+  a.card { display:block; text-decoration:none; color:inherit; background:var(--panel); border-radius:22px; overflow:hidden; transition:transform .25s ease, box-shadow .25s ease; }
+  a.card:hover { transform:translateY(-4px); box-shadow:0 18px 40px rgba(0,0,0,.10); }
+  .pic { aspect-ratio:16/10; background:#111 center/cover no-repeat; }
+  .pic.light { background-color:#fff; background-size:contain; }
+  .txt { padding:18px 20px 22px; }
+  .txt h2 { font-weight:600; font-size:21px; }
+  .txt p { color:var(--fog); font-size:14px; line-height:1.45; margin-top:6px; }
+  .txt .go { color:var(--green-d); font-weight:600; font-size:14px; margin-top:12px; }
+  .stats { max-width:1180px; margin:20px auto 0; padding:0 24px; display:flex; flex-wrap:wrap; gap:14px 36px; }
+  .stats div { font-weight:200; font-size:40px; }
+  .stats small { color:var(--fog); font-size:14px; font-weight:400; margin-left:6px; }
+  footer { margin-top:56px; background:linear-gradient(180deg, var(--green), var(--green-d)); color:#fff; }
+  footer .in { max-width:1180px; margin:0 auto; padding:40px 24px 48px; display:grid; gap:18px; }
+  footer p { font-size:13px; line-height:1.55; opacity:.92; max-width:860px; }
+  footer a { color:#fff; }
+  footer img { height:34px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">KI-unterstützte Tragwerksmodellierung</div>
+  <h1>Vier Tragwerke.<br><span>Ein Tag.</span></h1>
+  <p class="lead">Vom Plan zum bemessenen Modell, mit FE im Browser, Eurocode-Kombinationen, animierten Lasten und einem PDF-Bericht am Ende jeder App. Gebaut mit Claude Code.</p>
+</header>
+
+<main>
+  <a class="card" href="holzbau/">
+    <div class="pic light" style="background-image:url(img/holzbau.jpg)"></div>
+    <div class="txt"><h2>Skelettbau</h2><p>Holz oder Stahl, 5 Geschoße. Decken-FE, ganzes Haus als FE, Stützenfuß als 3D-Volumenmodell.</p><div class="go">App öffnen →</div></div>
+  </a>
+  <a class="card" href="bruecke/">
+    <div class="pic" style="background-image:url(img/bruecke.jpg)"></div>
+    <div class="txt"><h2>Bogenbrücke</h2><p>Dreigelenkbogen l = 72 m. Stabwerk und Schalenmodell, fahrende Doppelachse, 3&nbsp;656 GZT-Kombinationen.</p><div class="go">App öffnen →</div></div>
+  </a>
+  <a class="card" href="staumauer/">
+    <div class="pic" style="background-image:url(img/staumauer.jpg)"></div>
+    <div class="txt"><h2>Staumauer</h2><p>Gewölbemauer H = 105 m als 3D-Schale im Tal. Wasserstand animiert, Temperatur, Erdbeben, Eis.</p><div class="go">App öffnen →</div></div>
+  </a>
+  <a class="card" href="stadion/">
+    <div class="pic" style="background-image:url(img/stadion.jpg)"></div>
+    <div class="txt"><h2>Stadion</h2><p>28&nbsp;500 Plätze, Kragdach 34 m. Räumliches Stabwerk, 446 Kombinationen, Wind dreht 360°.</p><div class="go">App öffnen →</div></div>
+  </a>
+</main>
+
+<section class="stats">
+  <div>4<small>Apps</small></div>
+  <div>4<small>Pläne</small></div>
+  <div>85<small>Seiten Bericht</small></div>
+  <div>1<small>Tag</small></div>
+</section>
+
+<footer><div class="in">
+  <img src="img/boku_white.png" alt="BOKU University">
+  <p>Thomas Mader, BOKU University, Wien. Vortrag „KI-unterstützte Tragwerksmodellierung“.</p>
+  <p>Alle Pläne sind Beispielpläne, für den Vortrag erzeugt – keine realen Projekte. Die Apps sind Vorbemessungs-Demonstratoren: linear-elastisch, vereinfacht, ohne Gewähr; sie ersetzen keine statische Berechnung.</p>
+  <p>Fotos: Pekka Vyhtinen, CC BY 4.0 (Holzbau Helsinki); Ikiwaner, CC BY-SA 3.0 (Salginatobelbrücke), beide Wikimedia Commons. 3D: three.js.</p>
+  <p>Ohne Internet: <a href="offline/holzbau_offline.html">Skelettbau</a> · <a href="offline/bruecke_offline.html">Brücke</a> · <a href="offline/staumauer_offline.html">Staumauer</a> · <a href="offline/stadion_offline.html">Stadion</a> (je 6–9 MB, alles eingebettet)</p>
+</div></footer>
+</body>
+</html>

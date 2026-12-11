@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bogenstaumauer-Vorbemessung</title>
+<meta name="claude:search" content="Interaktive Vorbemessung einer Bogenstaumauer (Gewölbemauer): Höhe, Talform, Öffnungswinkel, Dicken, Ausbauchung, Stauziel, Absenkziel und Felssteifigkeit einstellen. 3D-Schalenmodell im Browser mit Lastfällen Eigengewicht (Blockbauweise), Wasserdruck, Temperatur, Erdbeben (pseudostatisch, Westergaard) und Eis, Lastfallgruppen normal / außergewöhnlich / extrem mit Hüllkurven, Einzellastfällen und einzelnen Kombinationen, Überhöhung frei einstellbar, Wasserspiegel animiert, Lasten und Lagerung eingezeichnet, Schnitte durch Kragträger und Bogen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE wie Skelettbau- und Brücken-App: keynote-ruhig, wenige Worte, große Ergebnisse
+   IDEA eine Gewölbemauer in einem Felstal auf dunkler Bühne, der Stausee steigt und fällt
+   PICTURE Mauer, Fels und Wasser in 3D, umfärbbar nach Ausnutzung oder als verformtes Schalenmodell
+   COLOUR Nachtbühne #0b0c0c, Beton #c9c6bd, Fels #6b6359, Wasser #3f6f86, grün = ok, orange = Last
+   TYPE Inter 300–700 · LAYOUT Steuerung 320 px | Bühne; darunter Nachweise, Handrechnung vs FE, Lastfälle */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0c0c);--ink:light-dark(#111312,#eceeed);--mut:light-dark(#5d6461,#9aa19e);--line:light-dark(#e3e6e4,#232726);--card:light-dark(#f5f6f5,#141615);--green:#00aa5a;--orange:#e6641e;--wood:#d8b07a;--red:#e5382a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,48px);line-height:1.05;letter-spacing:-.025em;font-weight:600;margin:0;text-wrap:balance}
+h2{font-size:clamp(24px,2.6vw,34px);line-height:1.1;letter-spacing:-.02em;font-weight:600;margin:0 0 6px;text-wrap:balance}
+.lead{color:var(--mut);margin:6px 0 0;max-width:70ch}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between;padding-bottom:20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:14px;font-weight:500;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+.chip:hover{border-color:var(--mut)}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.main{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;border-block:1px solid var(--line)}
+.ctl{padding:20px max(16px,2vw);display:grid;gap:14px;align-content:start;border-right:1px solid var(--line)}
+.ctl h3{font-size:13px;font-weight:600;color:var(--mut);margin:8px 0 -4px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;font-size:14px}
+.f output{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.f input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--green);height:28px}
+.f select,.f input[type=number]{grid-column:1/-1;width:100%;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sw{display:flex;gap:10px;align-items:center;font-size:14px;min-height:44px}
+.sw input{width:20px;height:20px;accent-color:var(--green)}
+.stage{position:relative;min-height:640px;background:radial-gradient(120% 90% at 60% 30%,#24282a 0%,#0e1011 55%,#060707 100%);color:#eef0ef;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:clamp(16px,2.5vw,36px);top:clamp(16px,2.5vw,32px);display:grid;grid-template-columns:repeat(2,auto);gap:14px 36px;pointer-events:none}
+.big{font-size:clamp(34px,4.4vw,64px);font-weight:300;letter-spacing:-.035em;line-height:1;white-space:nowrap}
+.big small{font-size:.42em;font-weight:500;letter-spacing:0;margin-left:4px;color:#b8bfbc}
+.cap{font-size:13px;color:#a9b1ad;margin-top:6px}
+.modes{position:absolute;right:16px;top:16px;display:flex;gap:6px;flex-wrap:wrap;justify-content:end}
+.modes .chip{background:rgba(255,255,255,.08);color:#eef0ef;border-color:rgba(255,255,255,.14);backdrop-filter:blur(8px)}
+.modes .chip[aria-pressed=true]{background:#eef0ef;color:#0b0c0c}
+.legend{position:absolute;left:clamp(16px,2.5vw,36px);bottom:16px;font-size:13px;color:#c9cfcc;display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.ramp{width:160px;height:8px;border-radius:4px;background:linear-gradient(90deg,#2fa36b,#9cc94a 50%,#f2c14e 78%,#f08a24)}
+.tip{position:absolute;pointer-events:none;background:rgba(14,16,17,.92);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:10px 12px;font-size:13px;max-width:280px;transform:translate(12px,12px)}
+.tip b{font-size:14px}
+.nlab{position:absolute;font-size:13px;font-weight:600;color:#fff;background:rgba(230,100,30,.9);border-radius:6px;padding:2px 7px;white-space:nowrap;pointer-events:none;transform:translate(10px,-50%)}
+.hint{position:absolute;right:16px;bottom:14px;font-size:13px;color:#8d9591;pointer-events:none}
+.msg{position:absolute;inset:auto 16px 50px 16px;background:rgba(229,56,42,.92);color:#fff;border-radius:12px;padding:12px 14px;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));align-items:start;gap:16px;margin-top:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.card .k{font-size:13px;color:var(--mut)}
+.card .sec{font-size:22px;font-weight:600;letter-spacing:-.01em;margin:2px 0 12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 3.2em;gap:2px 10px;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}
+.row .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.row .d{grid-column:1/-1;color:var(--mut)}
+.bar{grid-column:1/-1;height:5px;border-radius:3px;background:color-mix(in srgb,var(--mut) 18%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.row.gov .n{font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--mut);font-size:13px}th:first-child,td:first-child{text-align:left}
+.split{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;align-items:start}
+.heat{display:grid;gap:3px;margin-top:16px}
+.heat button{font:inherit;font-size:13px;font-variant-numeric:tabular-nums;border:0;border-radius:6px;min-height:40px;cursor:pointer;color:#0b0c0c}
+.heat button.cur{outline:3px solid var(--ink);outline-offset:-3px;font-weight:700}
+.heat .ax{font-size:12px;color:var(--mut);display:flex;align-items:center;justify-content:center}
+textarea{width:100%;min-height:220px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:999px;padding:11px 18px;min-height:44px;background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.s{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.note{font-size:13px;color:var(--mut)}
+ul.as{margin:8px 0 0;padding-left:18px;font-size:14px;color:var(--mut)}ul.as li{margin:3px 0}
+@media(max-width:900px){.main{grid-template-columns:1fr}.stage{order:-1;min-height:min(78vh,560px)}.ctl{border-right:0;border-top:1px solid var(--line)}.split{grid-template-columns:1fr}}
+@media(max-width:600px){.hud{grid-template-columns:1fr 1fr;gap:10px 18px}.big{font-size:30px}.modes{top:auto;bottom:12px;left:12px;right:12px;justify-content:start}.legend,.hint{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
+.seg button{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:999px;min-height:40px;background:transparent;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.dstage{position:relative;min-height:420px;border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,#24282a 0%,#0e1011 60%,#060707 100%)}
+.dstage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.dlab{position:absolute;left:16px;top:14px;color:#e9ecea;font-size:13px;line-height:1.5;pointer-events:none}
+.cmp td:nth-child(2),.cmp td:nth-child(3){font-weight:600}
+.cmp .win{color:var(--green)}
+.aus td:last-child{text-align:right}
+.dmodes{top:auto;bottom:14px}
+#dleg{bottom:62px}
+#dleg .chip{background:rgba(255,255,255,.08);color:#eef0ef;border-color:rgba(255,255,255,.14);min-height:32px;padding:4px 12px;font-size:13px}#dleg .chip[aria-pressed=true]{background:#eef0ef;color:#0b0c0c}
+.ramp.fe{background:linear-gradient(90deg,#1f3b73,#2c7fb8 25%,#41b6c4 45%,#fdae61 75%,#d7191c)}
+@media(max-width:600px){.dmodes{left:12px;right:12px;justify-content:start}}
+.memb{position:absolute;right:16px;top:64px;width:min(46%,460px);background:rgba(14,16,17,.9);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 14px;font-size:13px;backdrop-filter:blur(8px)}
+.memb .mh{display:flex;justify-content:space-between;gap:8px;align-items:center}.memb .x{background:none;border:0;color:#eef0ef;font-size:22px;line-height:1;cursor:pointer;min-width:32px;min-height:32px}
+.memb .mq{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.memb .chip{background:rgba(255,255,255,.08);color:#eef0ef;border-color:rgba(255,255,255,.14);min-height:32px;padding:4px 10px;font-size:13px}.memb .chip[aria-pressed=true]{background:#eef0ef;color:#0b0c0c}
+.memb svg{width:100%;height:auto;display:block}.memb .mv{margin-top:4px;color:#eef0ef}.memb .note{color:#9aa19e;margin:6px 0 0;font-size:12px}
+@media(max-width:700px){.memb{left:12px;right:12px;width:auto;top:auto;bottom:44px}}
+.femodes{top:auto;bottom:74px;left:clamp(16px,2.5vw,36px);right:auto;justify-content:start;max-width:calc(100% - 2 * clamp(16px,2.5vw,36px))}.femodes .chip{min-height:34px;padding:5px 12px;font-size:13px}.femodes .sep{width:10px}.femodes .fecmb{flex-basis:100%;font-size:12px;color:#aeb5b1;padding:2px 4px 0;text-shadow:0 1px 2px #000}
+.femodes .fesc{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#cfd4d1;background:rgba(11,12,12,.55);border-radius:999px;padding:3px 10px;min-height:34px}.femodes .fesc input{width:110px;accent-color:#7ee787}.femodes .fesc output{min-width:44px;font-variant-numeric:tabular-nums}.femodes .fesel select{max-width:330px;background:#1b1e1f;color:#eef1ef;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:3px 6px;font:inherit}
+.memb{max-height:calc(100% - 130px);overflow-y:auto;overflow-x:hidden}.memb .ectab table{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0 8px}.memb .ectab td,.memb .ectab th{padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top;white-space:normal;overflow-wrap:anywhere}.memb .ectab .n{text-align:right;white-space:nowrap}
+.docbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 10px}
+.doc{max-height:80vh;overflow:auto;background:#fdfdfc;color:#16181a;border:1px solid var(--line);border-radius:16px;padding:clamp(20px,4vw,56px);font:14px/1.55 Inter,system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.18)}
+.doc h1{font-size:26px;margin:0 0 4px;letter-spacing:-.02em}.doc h2{font-size:17px;margin:26px 0 8px;padding-bottom:4px;border-bottom:1px solid #d9dcda}.doc h3{font-size:14px;margin:14px 0 4px}
+.doc .meta{color:#5d6461;font-size:13px}.doc p{margin:6px 0}.doc ul{margin:6px 0;padding-left:20px}.doc li{margin:2px 0}
+.doc table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 10px}.doc th,.doc td{border-bottom:1px solid #e6e8e7;padding:5px 6px;text-align:left;white-space:normal;color:#16181a;font-variant-numeric:tabular-nums}.doc th{color:#5d6461;font-weight:600}
+.doc td.n,.doc th.n{text-align:right;white-space:nowrap}.doc .ok{color:#00873f;font-weight:600}.doc .bad{color:#c62a1d;font-weight:600}.doc .mid{color:#b86e00;font-weight:600}
+.doc figure{margin:10px 0}.doc img{width:100%;max-height:440px;object-fit:cover;border-radius:10px;display:block}.doc figcaption{font-size:12px;color:#5d6461;margin-top:4px}
+.doc .box{background:#f1f3f2;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}.doc .sig{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:20px;font-size:12px;color:#5d6461}.doc .sig div{border-top:1px solid #9aa19e;padding-top:4px}
+a.btn{text-decoration:none}.pdfpages{max-height:85vh;overflow:auto;background:#2b2e2f;padding:20px;border-radius:16px;display:grid;gap:16px;justify-items:center}.pdfpages img{width:min(100%,820px);background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+@media print{body *{visibility:hidden}#doc,#doc *{visibility:visible}#doc{position:absolute;left:0;top:0;max-height:none;overflow:visible;border:0;box-shadow:none;padding:0}.doc h2{break-after:avoid}.doc table,.doc figure{break-inside:avoid}}
+.ref{position:absolute;right:16px;bottom:44px;width:min(34%,420px);margin:0;background:rgba(14,16,17,.85);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:6px;transition:width .3s}
+.ref.big{width:min(70%,900px)}
+.ref button{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}.ref.big button{cursor:zoom-out}
+.ref img{display:block;width:100%;border-radius:8px}
+.ref figcaption{font-size:12px;color:#b9c0bd;padding:6px 4px 2px;line-height:1.35}
+@media(max-width:600px){.ref{width:46%;bottom:64px}}
+
+.femodes{top:auto;bottom:74px;left:clamp(16px,2.5vw,36px);right:auto;justify-content:start;max-width:calc(100% - 2 * clamp(16px,2.5vw,36px))}.femodes .fecmb{flex-basis:100%;font-size:12px;color:#aeb5b1;padding:2px 4px 0;text-shadow:0 1px 2px #000}.femodes .chip{min-height:34px;padding:5px 12px;font-size:13px}.femodes .sep{width:10px}
+.femodes .fesc{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#cfd4d1;background:rgba(11,12,12,.55);border-radius:999px;padding:3px 10px;min-height:34px}.femodes .fesc input{width:110px;accent-color:#7ee787}.femodes .fesel select{max-width:330px;background:#1b1e1f;color:#eef1ef;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:3px 6px;font:inherit}.femodes .fesc output{min-width:44px;font-variant-numeric:tabular-nums}
+.memb{max-height:calc(100% - 130px);overflow-y:auto;overflow-x:hidden}.memb .ectab td{white-space:normal;overflow-wrap:anywhere}.memb .ectab table{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0 8px}.memb .ectab td,.memb .ectab th{padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top}.memb .ectab .n{text-align:right;white-space:nowrap}
+table.cmp td.n,table.cmp th.n{text-align:right}
+.pdfpages{max-height:85vh;overflow:auto;background:#2b2e2f;padding:20px;border-radius:16px;display:grid;gap:16px;justify-items:center}.pdfpages img{width:min(100%,820px);background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+table.lct{width:100%;border-collapse:collapse;font-size:14px}table.lct td,table.lct th{white-space:normal;text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line);font-weight:400}table.lct th{font-size:12px;color:var(--mut);font-weight:600}table.lct td:first-child{font-weight:600;white-space:nowrap}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 14px;font-size:13px;margin:0}.kv dt{color:var(--mut)}.kv dd{margin:0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header class="band top wrap">
+  <div>
+    <h1>Bogenstaumauer, in Sekunden vorbemessen</h1>
+    <p class="lead">Gewölbemauer im Felstal: Talform, Öffnungswinkel und Dicken einstellen. Ein 3D-Schalenmodell rechnet Eigengewicht, Wasserdruck, Temperatur, Erdbeben und Eis und prüft die Spannungen in allen Lastfallgruppen.</p>
+  </div>
+  <div class="chips" id="presets" aria-label="Beispiele"></div>
+</header>
+
+<section class="main">
+  <aside class="ctl" id="ctl">
+    <h3>Tal</h3>
+    <div class="two">
+      <label class="f"><span>Höhe H</span> <output id="o_H"></output><input type="range" id="H" min="40" max="250" step="1"></label>
+      <label class="f"><span>Kronenlänge</span> <output id="o_Bc"></output><input type="range" id="Bc" min="80" max="600" step="5"></label>
+      <label class="f"><span>Talsohle</span> <output id="o_Bb"></output><input type="range" id="Bb" min="10" max="200" step="1"></label>
+      <label class="f"><span>Talform V–U</span> <output id="o_m"></output><input type="range" id="m" min="0.4" max="1.6" step="0.05"></label>
+    </div>
+    <label class="f"><span>Fels E<sub>F</sub></span> <output id="o_Er"></output><input type="range" id="Er" min="5" max="100" step="1"></label>
+    <h3>Mauer</h3>
+    <div class="two">
+      <label class="f"><span>Öffnung 2φ</span> <output id="o_phi"></output><input type="range" id="phi" min="30" max="70" step="1"></label>
+      <label class="f"><span>Ausbauchung</span> <output id="o_ov"></output><input type="range" id="ov" min="0" max="30" step="0.5"></label>
+      <label class="f"><span>Dicke Krone</span> <output id="o_tc"></output><input type="range" id="tc" min="2" max="15" step="0.5"></label>
+      <label class="f"><span>Dicke Fuß</span> <output id="o_tb"></output><input type="range" id="tb" min="5" max="60" step="0.5"></label>
+    </div>
+    <label class="f"><span>Verdickung zu den Kämpfern</span> <output id="o_tk"></output><input type="range" id="tk" min="0" max="1" step="0.05"></label>
+    <h3>Wasser</h3>
+    <div class="two">
+      <label class="f"><span>Freibord</span> <output id="o_fb"></output><input type="range" id="fb" min="1" max="15" step="0.5"></label>
+      <label class="f"><span>Absenkziel</span> <output id="o_hA"></output><input type="range" id="hA" min="5" max="200" step="1"></label>
+    </div>
+    <h3>Lasten und Beton</h3>
+    <div class="two">
+      <label class="f"><span>Erdbeben α = a/g</span> <input type="number" id="alpha" min="0" max="0.5" step="0.01"></label>
+      <label class="f"><span>Eis kN/m</span> <input type="number" id="ice" min="0" max="300" step="10"></label>
+      <label class="f"><span>ΔT Luftseite K</span> <input type="number" id="Tg" min="0" max="20" step="1"></label>
+      <label class="f"><span>Netz</span> <select id="mesh"><option value="28">grob</option><option value="40">mittel</option><option value="48">fein</option><option value="64">sehr fein</option></select></label>
+      <label class="f"><span>f<sub>c</sub> N/mm²</span> <input type="number" id="fc" min="15" max="50" step="1"></label>
+      <label class="f"><span>f<sub>t</sub> N/mm²</span> <input type="number" id="ft" min="0.5" max="4" step="0.1"></label>
+    </div>
+    <label class="f"><span>Eigengewicht</span> <select id="gst"><option value="block">auf Einzelblöcken (Fugen offen, üblich)</option><option value="mono">am fertigen Gewölbe (monolithisch)</option></select></label>
+    <p class="note" style="margin:-4px 0 0">Massenbeton E = 25 GPa, γ = 24 kN/m³ · Mauer fest im Fels, nachgiebig nach Vogt</p>
+  </aside>
+
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="3D-Modell der Bogenstaumauer"></canvas>
+    <div class="hud" id="hud"></div>
+    <div class="modes" role="group" aria-label="Darstellung">
+      <button class="chip" data-mode="mat" aria-pressed="true">Material</button>
+      <button class="chip" data-mode="eta" aria-pressed="false">Ausnutzung</button>
+      <button class="chip" data-mode="fe" aria-pressed="false">FE</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="modes femodes" id="femodes" role="group" aria-label="FE-Modell" hidden></div>
+    <div class="hint">Ziehen zum Drehen · Mausrad zum Zoomen</div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="memb" id="memb" hidden></div>
+    <div class="msg" id="msg" hidden></div>
+    <figure class="ref" id="ref" hidden><button type="button" id="refbtn" aria-label="Plan vergrößern"><img id="refimg" alt="Beispielplan"></button><figcaption id="refcap"></figcaption></figure>
+  </div>
+</section>
+
+<section class="band"><div class="wrap">
+  <h2>Nachweise</h2>
+  <p class="lead" id="lead2"></p>
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap split">
+  <div>
+    <h2>Bogen oder Kragträger?</h2>
+    <p class="lead">Die Kesselformel σ = γ<sub>w</sub> (h − y) R / t legt den ganzen Wasserdruck auf den Bogen. Das Schalenmodell zeigt, welcher Anteil wirklich über den Bogen geht – der Rest fließt über die Kragträger in den Talboden.</p>
+    <div class="scroll" style="margin-top:16px"><table class="cmp" id="hand"></table></div>
+  </div>
+  <div>
+    <h2>Lastfälle</h2>
+    <div class="scroll" style="margin-top:16px"><table class="lct" id="lcs"></table></div>
+  </div>
+</div></section>
+
+<section class="band" id="pdfrep" style="padding-top:0"><div class="wrap">
+  <h2>Bericht (PDF)</h2>
+  <p class="lead">Vorbemessungsbericht für das Beispiel aus Plan SM-01, automatisch aus dieser App erzeugt: Modell, Lastfälle, Spannungsverläufe, Nachweise, Netzstudie. Jede Zahl stammt aus dem Rechenkern.</p>
+  <div class="docbar"><button type="button" class="btn" id="pdfdl" data-src="bericht/bericht_staumauer.pdf" data-name="bericht_staumauer.pdf">PDF herunterladen</button><span class="note" id="pdfmsg"></span><span class="note">18 Seiten · zum Durchscrollen</span></div>
+  <div class="pdfpages"><img src="bericht/seite-01.jpg" alt="Bericht Seite 1" loading="lazy">
+<img src="bericht/seite-02.jpg" alt="Bericht Seite 2" loading="lazy">
+<img src="bericht/seite-03.jpg" alt="Bericht Seite 3" loading="lazy">
+<img src="bericht/seite-04.jpg" alt="Bericht Seite 4" loading="lazy">
+<img src="bericht/seite-05.jpg" alt="Bericht Seite 5" loading="lazy">
+<img src="bericht/seite-06.jpg" alt="Bericht Seite 6" loading="lazy">
+<img src="bericht/seite-07.jpg" alt="Bericht Seite 7" loading="lazy">
+<img src="bericht/seite-08.jpg" alt="Bericht Seite 8" loading="lazy">
+<img src="bericht/seite-09.jpg" alt="Bericht Seite 9" loading="lazy">
+<img src="bericht/seite-10.jpg" alt="Bericht Seite 10" loading="lazy">
+<img src="bericht/seite-11.jpg" alt="Bericht Seite 11" loading="lazy">
+<img src="bericht/seite-12.jpg" alt="Bericht Seite 12" loading="lazy">
+<img src="bericht/seite-13.jpg" alt="Bericht Seite 13" loading="lazy">
+<img src="bericht/seite-14.jpg" alt="Bericht Seite 14" loading="lazy">
+<img src="bericht/seite-15.jpg" alt="Bericht Seite 15" loading="lazy">
+<img src="bericht/seite-16.jpg" alt="Bericht Seite 16" loading="lazy">
+<img src="bericht/seite-17.jpg" alt="Bericht Seite 17" loading="lazy">
+<img src="bericht/seite-18.jpg" alt="Bericht Seite 18" loading="lazy"></div>
+</div></section>
+
+<footer class="band note" style="padding-top:0"><div class="wrap">Vorbemessung für Varianten und Lehre. Talsperren sind nicht durch die Eurocodes geregelt; Lastfallgruppen und Sicherheitsbeiwerte hier als Annahme nach üblicher Praxis. Ersetzt keine Berechnung nach den Richtlinien der zuständigen Talsperrenaufsicht.</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* 3D-Schalenmodell der Bogenbrücke (Kontrolle zum Stabwerk)
+ * Elemente: ebene 4-Knoten-Schale (Membran QM6 mit inkompatiblen Moden + Platte MITC4 + Drillfeder), 3D-Balken.
+ * 6 DOF je Knoten (u, v, w, θx, θy, θz global; x längs, y oben, z quer). Löser: Skyline-LDLᵀ, Knoten nach x sortiert.
+ * Einheiten kN, m.
+ */
+
+const SH_GP = [-1 / Math.sqrt(3), 1 / Math.sqrt(3)], SH_XI = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const v3 = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s] };
+function shN(xi, et) { return SH_XI.map(([a, b]) => 0.25 * (1 + a * xi) * (1 + b * et)); }
+function shdN(xi, et) { return [SH_XI.map(([a, b]) => 0.25 * a * (1 + b * et)), SH_XI.map(([a, b]) => 0.25 * b * (1 + a * xi))]; }
+function shJ(xl, yl, xi, et) {
+  const [dx, de] = shdN(xi, et); let a = 0, b = 0, c = 0, d = 0;
+  for (let i = 0; i < 4; i++) { a += dx[i] * xl[i]; b += dx[i] * yl[i]; c += de[i] * xl[i]; d += de[i] * yl[i]; }
+  const det = a * d - b * c; return { J: [[a, b], [c, d]], det, inv: [[d / det, -b / det], [-c / det, a / det]], dx, de };
+}
+function solveSmall(A, n) {   // Inverse einer kleinen dichten Matrix (Gauss-Jordan)
+  const M = A.map((r, i) => [...r, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]]; const d = M[c][c];
+    for (let j = 0; j < 2 * n; j++) M[c][j] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c]; if (f) for (let j = 0; j < 2 * n; j++) M[r][j] -= f * M[c][j]; }
+  }
+  return M.map(r => r.slice(n));
+}
+/* Schale: P = 4 Punkte [x,y,z] (Umlaufsinn), mat {E, nu}, tm Membrandicke, tb Biegedicke */
+function shellElem(P, mat, tm, tb) {
+  const c = P.reduce((s, q) => v3.add(s, v3.mul(q, 0.25)), [0, 0, 0]);
+  const n = v3.norm(v3.cross(v3.sub(P[2], P[0]), v3.sub(P[3], P[1])));
+  let e1 = v3.sub(v3.add(P[1], P[2]), v3.add(P[0], P[3])); e1 = v3.norm(v3.sub(e1, v3.mul(n, v3.dot(e1, n))));
+  const e2 = v3.cross(n, e1), R = [e1, e2, n];
+  const xl = P.map(q => v3.dot(v3.sub(q, c), e1)), yl = P.map(q => v3.dot(v3.sub(q, c), e2));
+  const { E, nu } = mat, G = E / (2 * (1 + nu)), f = E / (1 - nu * nu);
+  const Dm = [[f, f * nu, 0], [f * nu, f, 0], [0, 0, G]].map(r => r.map(v => v * tm));
+  const Db = [[f, f * nu, 0], [f * nu, f, 0], [0, 0, G]].map(r => r.map(v => v * tb ** 3 / 12)), ks = 5 / 6 * G * tb;
+  const j0 = shJ(xl, yl, 0, 0);
+  // Membran QM6: 8 Knoten-DOF + 4 inkompatible
+  const Km = Array.from({ length: 12 }, () => new Float64Array(12)), Kp = Array.from({ length: 12 }, () => new Float64Array(12));
+  // MITC4-Bindungspunkte
+  const tie = (xi, et, dir) => {   // Zeile γ_ξ (dir 0) oder γ_η (dir 1) in Plattendofs (w, θx, θy je Knoten)
+    const N = shN(xi, et), j = shJ(xl, yl, xi, et), dN = dir ? j.de : j.dx, xd = j.J[dir][0], yd = j.J[dir][1], r = new Float64Array(12);
+    for (let i = 0; i < 4; i++) { r[3 * i] = dN[i]; r[3 * i + 1] = -N[i] * yd; r[3 * i + 2] = N[i] * xd; }
+    return r;
+  };
+  const tA = tie(0, -1, 0), tB = tie(0, 1, 0), tC = tie(-1, 0, 1), tD = tie(1, 0, 1);
+  let area = 0;
+  for (const xi of SH_GP) for (const et of SH_GP) {
+    const j = shJ(xl, yl, xi, et), w = j.det; area += w;
+    const Nx = [0, 1, 2, 3].map(i => j.inv[0][0] * j.dx[i] + j.inv[0][1] * j.de[i]), Ny = [0, 1, 2, 3].map(i => j.inv[1][0] * j.dx[i] + j.inv[1][1] * j.de[i]);
+    // inkompatible Moden mit J0 (Taylor-Korrektur)
+    const s = j0.det / j.det, p1x = j0.inv[0][0] * (-2 * xi) * s, p1y = j0.inv[1][0] * (-2 * xi) * s, p2x = j0.inv[0][1] * (-2 * et) * s, p2y = j0.inv[1][1] * (-2 * et) * s;
+    const Bm = [new Float64Array(12), new Float64Array(12), new Float64Array(12)];
+    for (let i = 0; i < 4; i++) { Bm[0][2 * i] = Nx[i]; Bm[1][2 * i + 1] = Ny[i]; Bm[2][2 * i] = Ny[i]; Bm[2][2 * i + 1] = Nx[i]; }
+    Bm[0][8] = p1x; Bm[0][9] = p2x; Bm[1][10] = p1y; Bm[1][11] = p2y; Bm[2][8] = p1y; Bm[2][9] = p2y; Bm[2][10] = p1x; Bm[2][11] = p2x;
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) { let t = 0; for (let k = 0; k < 3; k++) for (let l = 0; l < 3; l++) t += Bm[k][a] * Dm[k][l] * Bm[l][b]; Km[a][b] += t * w; }
+    // Platte: Biegung
+    const Bb = [new Float64Array(12), new Float64Array(12), new Float64Array(12)];
+    for (let i = 0; i < 4; i++) { Bb[0][3 * i + 2] = Nx[i]; Bb[1][3 * i + 1] = -Ny[i]; Bb[2][3 * i + 1] = -Nx[i]; Bb[2][3 * i + 2] = Ny[i]; }
+    // Schub MITC4: kovariant interpoliert, dann kartesisch
+    const gx = new Float64Array(12), gy = new Float64Array(12);
+    for (let a = 0; a < 12; a++) {
+      const gxi = 0.5 * (1 - et) * tA[a] + 0.5 * (1 + et) * tB[a], get = 0.5 * (1 - xi) * tC[a] + 0.5 * (1 + xi) * tD[a];
+      gx[a] = j.inv[0][0] * gxi + j.inv[0][1] * get; gy[a] = j.inv[1][0] * gxi + j.inv[1][1] * get;
+    }
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
+      let t = 0; for (let k = 0; k < 3; k++) for (let l = 0; l < 3; l++) t += Bb[k][a] * Db[k][l] * Bb[l][b];
+      Kp[a][b] += (t + ks * (gx[a] * gx[b] + gy[a] * gy[b])) * w;
+    }
+  }
+  // Kondensation der inkompatiblen Moden
+  const Kii = [8, 9, 10, 11].map(a => [8, 9, 10, 11].map(b => Km[a][b])), Kinv = solveSmall(Kii, 4);
+  const Kmc = Array.from({ length: 8 }, (_, a) => Array.from({ length: 8 }, (_, b) => { let t = Km[a][b]; for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) t -= Km[a][8 + p] * Kinv[p][q] * Km[8 + q][b]; return t; }));
+  // lokale 24×24 (je Knoten u, v, w, θx, θy, θz)
+  const Kl = Array.from({ length: 24 }, () => new Float64Array(24));
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    for (let p = 0; p < 2; p++) for (let q = 0; q < 2; q++) Kl[6 * i + p][6 * j + q] = Kmc[2 * i + p][2 * j + q];
+    for (let p = 0; p < 3; p++) for (let q = 0; q < 3; q++) Kl[6 * i + 2 + p][6 * j + 2 + q] = Kp[3 * i + p][3 * j + q];
+  }
+  const kd = 1e-3 * E * tm * area;   // Drillfeder ohne Festhaltung gegen Starrkörperdrehung
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) Kl[6 * i + 5][6 * j + 5] += kd * ((i === j ? 1 : 0) - 0.25);
+  return { Kl, R, xl, yl, area, Dm, Db, tm, tb, n, c, e1, e2 };
+}
+function shellRecover(el, ug) {   // ug: 24 globale DOF → Schnittgrößen im Mittelpunkt (lokal)
+  const R = el.R, ul = new Float64Array(24);
+  for (let i = 0; i < 8; i++) for (let p = 0; p < 3; p++) ul[3 * i + p] = R[p][0] * ug[3 * i] + R[p][1] * ug[3 * i + 1] + R[p][2] * ug[3 * i + 2];
+  const j = shJ(el.xl, el.yl, 0, 0), Nx = [0, 1, 2, 3].map(i => j.inv[0][0] * j.dx[i] + j.inv[0][1] * j.de[i]), Ny = [0, 1, 2, 3].map(i => j.inv[1][0] * j.dx[i] + j.inv[1][1] * j.de[i]);
+  const u = i => ul[6 * i], v = i => ul[6 * i + 1], tx = i => ul[6 * i + 3], ty = i => ul[6 * i + 4];
+  let ex = 0, ey = 0, gxy = 0, kx = 0, ky = 0, kxy = 0;
+  for (let i = 0; i < 4; i++) { ex += Nx[i] * u(i); ey += Ny[i] * v(i); gxy += Ny[i] * u(i) + Nx[i] * v(i); kx += Nx[i] * ty(i); ky -= Ny[i] * tx(i); kxy += Ny[i] * ty(i) - Nx[i] * tx(i); }
+  const m = (D, e) => D.map(r => r[0] * e[0] + r[1] * e[1] + r[2] * e[2]);
+  return { N: m(el.Dm, [ex, ey, gxy]), M: m(el.Db, [kx, ky, kxy]) };
+}
+function beam3d(A, B, E, G, Ar, Iy, Iz, J) {   // räumlicher Balken, lokale 12×12 und Drehmatrix
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]), ex = v3.norm(v3.sub(B, A));
+  const ref = Math.abs(ex[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], ez = v3.norm(v3.cross(ex, ref)), ey = v3.cross(ez, ex), R = [ex, ey, ez];
+  const k = Array.from({ length: 12 }, () => new Float64Array(12)), s = (i, j, v) => { k[i][j] += v; if (i !== j) k[j][i] += v; };
+  const a = E * Ar / L, t = G * J / L; s(0, 0, a); s(6, 6, a); s(0, 6, -a); s(3, 3, t); s(9, 9, t); s(3, 9, -t);
+  const bz = E * Iz / L ** 3, by = E * Iy / L ** 3;   // Biegung in x-y (um z): v, θz; in x-z (um y): w, θy
+  s(1, 1, 12 * bz); s(7, 7, 12 * bz); s(1, 7, -12 * bz); s(1, 5, 6 * L * bz); s(1, 11, 6 * L * bz); s(7, 5, -6 * L * bz); s(7, 11, -6 * L * bz);
+  s(5, 5, 4 * L * L * bz); s(11, 11, 4 * L * L * bz); s(5, 11, 2 * L * L * bz);
+  s(2, 2, 12 * by); s(8, 8, 12 * by); s(2, 8, -12 * by); s(2, 4, -6 * L * by); s(2, 10, -6 * L * by); s(8, 4, 6 * L * by); s(8, 10, 6 * L * by);
+  s(4, 4, 4 * L * L * by); s(10, 10, 4 * L * L * by); s(4, 10, 2 * L * L * by);
+  return { Kl: k, R, L };
+}
+function toGlobal(Kl, R, nn) {   // Kg = Tᵀ Kl T, T blockdiagonal aus R (Zeilen = lokale Achsen)
+  const n = 6 * nn, Kg = Array.from({ length: n }, () => new Float64Array(n)), tmp = Array.from({ length: n }, () => new Float64Array(n));
+  for (let i = 0; i < n; i++) for (let jb = 0; jb < 2 * nn; jb++) for (let q = 0; q < 3; q++) { let s = 0; for (let p = 0; p < 3; p++) s += Kl[i][3 * jb + p] * R[p][q]; tmp[i][3 * jb + q] = s; }
+  for (let ib = 0; ib < 2 * nn; ib++) for (let q = 0; q < 3; q++) for (let j = 0; j < n; j++) { let s = 0; for (let p = 0; p < 3; p++) s += R[p][q] * tmp[3 * ib + p][j]; Kg[3 * ib + q][j] = s; }
+  return Kg;
+}
+
+/* Skyline-LDLᵀ */
+function skyline(N, elDofs) {
+  const fr = new Int32Array(N); for (let i = 0; i < N; i++) fr[i] = i;
+  for (const d of elDofs) { const m = Math.min(...d); for (const j of d) if (m < fr[j]) fr[j] = m; }
+  const ptr = new Int32Array(N + 1); for (let j = 0; j < N; j++) ptr[j + 1] = ptr[j] + (j - fr[j] + 1);
+  return { N, fr, ptr, A: new Float64Array(ptr[N]) };
+}
+const skAdd = (S, i, j, v) => { if (i > j) { const t = i; i = j; j = t; } S.A[S.ptr[j] + (i - S.fr[j])] += v; };
+function skFactor(S) {
+  const { N, fr, ptr, A } = S, D = new Float64Array(N);
+  for (let j = 0; j < N; j++) {
+    const pj = ptr[j], fj = fr[j];
+    for (let i = fj; i < j; i++) {      // g_ij = K_ij − Σ L_ki g_kj
+      const pi = ptr[i], fi = fr[i], k0 = Math.max(fi, fj); let s = A[pj + (i - fj)];
+      for (let k = k0; k < i; k++) s -= A[pi + (k - fi)] * A[pj + (k - fj)];
+      A[pj + (i - fj)] = s;
+    }
+    let d = A[pj + (j - fj)];
+    for (let i = fj; i < j; i++) { const g = A[pj + (i - fj)], l = g / D[i]; d -= l * g; A[pj + (i - fj)] = l; }
+    D[j] = d; A[pj + (j - fj)] = d;
+  }
+  S.D = D;
+}
+function skSolve(S, b) {
+  const { N, fr, ptr, A, D } = S, x = Float64Array.from(b);
+  for (let j = 0; j < N; j++) { const pj = ptr[j], fj = fr[j]; let s = x[j]; for (let i = fj; i < j; i++) s -= A[pj + (i - fj)] * x[i]; x[j] = s; }
+  for (let j = 0; j < N; j++) x[j] /= D[j];
+  for (let j = N - 1; j >= 0; j--) { const pj = ptr[j], fj = fr[j], xj = x[j]; for (let i = fj; i < j; i++) x[i] -= A[pj + (i - fj)] * xj; }
+  return x;
+}
+
+/* ---------- Modell der Brücke ---------- */
+function brShellModel(R, o = {}) {
+  const p = R.p, G = R.F.G, S = R.S, steel = p.sys === 'stahl', hx = o.hx || 1.2, hz = o.hz || 0.85;
+  const MC = { E: BR.C.E, nu: 0.2, gam: BR.C.gam, alpha: BR.T.aC }, MS = { E: BR.S.E, nu: 0.3, gam: BR.S.gam, alpha: BR.T.aS }, Ma = steel ? MS : MC;
+  const nodes = [], key = new Map(), shells = [], beams = [];
+  const node = (x, y, z, tag = '') => { const k = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)},${tag}`; let i = key.get(k); if (i === undefined) { i = nodes.length; nodes.push([x, y, z]); key.set(k, i); } return i; };
+  const grid = (a, b, h) => { const n = Math.max(1, Math.ceil((b - a) / h - 1e-9)); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
+  const uniq = arr => [...new Set(arr.map(v => +v.toFixed(4)))].sort((a, b) => a - b);
+  // Querschnitt Bogen (Mittelflächen)
+  const A = S.arch, box = steel || A.kind === 'Hohlkasten';
+  const tw = steel ? A.t * 1.12 : (A.tw || A.d), ts = steel ? A.t * 1.12 : (A.ts || A.d), tbS = steel ? Math.max(0.15, 5 * A.t) : null;   // Stahl: ausgesteifte Bleche, Biegesteifigkeit verschmiert
+  const bw = box ? A.b / 2 - tw / 2 : A.b / 2, hd = box ? A.d / 2 - ts / 2 : 0;
+  const zA = grid(-bw, bw, hz), zD = uniq([...zA, ...grid(-p.b / 2, p.b / 2, hz)].filter(z => Math.abs(z) <= p.b / 2 + 1e-6));
+  // Stationen
+  const colX = G.xs, xsA = uniq(colX.slice(0, -1).flatMap((x, k) => grid(x, colX[k + 1], hx))), za = G.za, dza = x => 4 * G.f * (G.L - 2 * x) / G.L ** 2;
+  const pierX = R.F.piers.map(q => q.x), xsD = uniq([G.xL, G.xR, ...pierX, ...colX, ...grid(G.xL, G.xR, hx)].flatMap(x => [x])).filter(x => x >= G.xL - 1e-6 && x <= G.xR + 1e-6);
+  const xsDD = uniq(xsD.flatMap((x, i) => i < xsD.length - 1 ? grid(x, xsD[i + 1], hx) : [x]));
+  const crownX = G.L / 2, tagAt = x => (p.hinge === 3 && Math.abs(x - crownX) < 1e-6 ? 'R' : '');
+  const yd = G.zd;
+  const deckMat = steel ? MS : MC, tmD = S.deck.A / p.b, tbD = Math.cbrt(12 * S.deck.I / p.b);
+  const addShell = (ids, mat, tm, tb, grp, extra = {}) => { const P = ids.map(i => nodes[i]); shells.push({ ids, mat, tm, tb, grp, el: shellElem(P, mat, tm, tb), ...extra }); };
+  // Fahrbahnplatte
+  const dk = [];
+  // Fahrbahnübergang über den Kämpferpfeilern (wie im Stabwerk): Plattenknoten der Vorlandseite getrennt, nur vertikal/quer gekoppelt
+  const jL = p.nAL ? 0 : null, jR = p.nAR ? G.L : null, tg = (x, side) => ((side < 0 && jL !== null && Math.abs(x - jL) < 1e-6) || (side > 0 && jR !== null && Math.abs(x - jR) < 1e-6) ? 'J' : '');
+  for (let i = 0; i < xsDD.length - 1; i++) for (let j = 0; j < zD.length - 1; j++) {
+    const ta = tg(xsDD[i], 1), tb = tg(xsDD[i + 1], -1);   // Zelle rechts von jR bzw. links von jL
+    const ids = [node(xsDD[i], yd, zD[j], ta), node(xsDD[i + 1], yd, zD[j], tb), node(xsDD[i + 1], yd, zD[j + 1], tb), node(xsDD[i], yd, zD[j + 1], ta)];
+    addShell(ids, deckMat, tmD, tbD, 'deck', { xi: i, zj: j }); dk.push(shells.length - 1);
+  }
+  // Bogen: Knoten oben/unten (Kasten) oder Mitte (Vollquerschnitt)
+  const secY = x => { const c = 1 / Math.cos(Math.atan(dza(x))); return { yt: za(x) + hd * c, yb: za(x) - hd * c, ym: za(x) }; };
+  const aN = (x, z, lev, side = '') => { const s = secY(x), y = lev === 't' ? s.yt : lev === 'b' ? s.yb : s.ym; return node(x, y, z, side); };
+  const springs = [];
+  for (const x of [jL, jR]) if (x !== null) zD.forEach(z => springs.push({ a: node(x, yd, z), b: node(x, yd, z, 'J'), dofs: [1, 2], k: deckMat.E * 10 }));
+  for (let i = 0; i < xsA.length - 1; i++) {
+    const x0 = xsA[i], x1 = xsA[i + 1], sL = '', sR = tagAt(x0);   // rechts vom Scheitel: eigene Knoten
+    const levs = box ? ['t', 'b'] : ['m'];
+    for (const lv of levs) for (let j = 0; j < zA.length - 1; j++) {
+      const ids = [aN(x0, zA[j], lv, sR), aN(x1, zA[j], lv), aN(x1, zA[j + 1], lv), aN(x0, zA[j + 1], lv, sR)];
+      addShell(lv === 'b' ? [ids[0], ids[3], ids[2], ids[1]] : ids, Ma, box ? ts : A.d, box ? (tbS || ts) : A.d, 'arch', { part: lv === 't' ? 'oben' : lv === 'b' ? 'unten' : 'Platte', xs: (x0 + x1) / 2 });
+    }
+    if (box) for (const z of [-bw, bw]) {
+      const ids = [aN(x0, z, 'b', sR), aN(x1, z, 'b'), aN(x1, z, 't'), aN(x0, z, 't', sR)];
+      addShell(z < 0 ? ids : [ids[0], ids[3], ids[2], ids[1]], Ma, tw, tbS || tw, 'arch', { part: z < 0 ? 'Steg links' : 'Steg rechts', xs: (x0 + x1) / 2 });
+    }
+  }
+  // Querschotte im Kasten: Kämpfer, Scheitel (beidseitig), unter den Stützen
+  const diaph = (x, side, t, mat, hinge) => {
+    if (!box) return;
+    if (hinge) zA.forEach(z => ['t', 'b'].forEach(l => beams.push({ a: aN(x, z, 'm', side), b: aN(x, z, l, side), E: mat.E * 50, G: mat.E * 20, A: 1, Iy: 1, Iz: 1, J: 1, grp: 'link' })));   // Gelenkquerschnitt starr an die Gelenklinie
+    for (let j = 0; j < zA.length - 1; j++) {
+      addShell([aN(x, zA[j], 'b', side), aN(x, zA[j + 1], 'b', side), aN(x, zA[j + 1], 'm', side), aN(x, zA[j], 'm', side)], mat, t, t, 'diaph');
+      addShell([aN(x, zA[j], 'm', side), aN(x, zA[j + 1], 'm', side), aN(x, zA[j + 1], 't', side), aN(x, zA[j], 't', side)], mat, t, t, 'diaph');
+    }
+  };
+  const tDi = steel ? 0.04 : 0.6, tDs = steel ? 0.02 : 0.25;
+  diaph(0, '', tDi, Ma, p.hinge !== 0); diaph(G.L, '', tDi, Ma, p.hinge !== 0);
+  if (p.hinge === 3) {   // Scheitelgelenk: zwei Gelenklinien, nur die Verschiebungen gekoppelt (Federn)
+    diaph(crownX, '', tDi, Ma, true); diaph(crownX, 'R', tDi, Ma, true);
+    zA.forEach(z => springs.push({ a: aN(crownX, z, box ? 'm' : 'm'), b: aN(crownX, z, 'm', 'R'), dofs: [0, 1, 2], k: Ma.E * 10 }));
+  }
+  colX.slice(1, -1).forEach(x => { if (Math.abs(x - crownX) > 1e-6) diaph(x, '', tDs, Ma); });
+  // Querscheiben / Stützen auf dem Bogen, Verbindungen im Scheitelbereich
+  const wallMat = MC;
+  colX.forEach((x, k) => {
+    const s = secY(x), yT = box ? s.yt : s.ym, h = yd - yT, pierK = k === 0 || k === colX.length - 1;
+    if (pierK) {   // Kämpferpfeiler auf eigenem Fundament (Knoten getrennt vom Bogen)
+      const ys = grid(yT, yd, 1.0);
+      for (let i = 0; i < ys.length - 1; i++) for (let j = 0; j < zA.length - 1; j++)
+        addShell([node(x, ys[i], zA[j], i ? '' : 'P'), node(x, ys[i], zA[j + 1], i ? '' : 'P'), node(x, ys[i + 1], zA[j + 1]), node(x, ys[i + 1], zA[j])].map((id, q) => id), wallMat, S.pier.t, S.pier.t, 'pier', { m: 'c' + k });
+      return;
+    }
+    if (h < p.merge) { zA.forEach(z => beams.push({ a: aN(x, z, box ? 't' : 'm'), b: node(x, yd, z), E: Ma.E * 50, G: Ma.E * 20, A: 1, Iy: 0.1, Iz: 0.1, J: 0.1, grp: 'link' })); return; }
+    if (steel) {
+      for (const z of [-bw, bw]) beams.push({ a: aN(x, z, 't'), b: node(x, yd, z), E: MS.E, G: MS.E / 2.6, A: S.col.one, Iy: S.col.I / 2, Iz: S.col.I / 2, J: S.col.I, grp: 'col', m: 'c' + k, gam: MS.gam });
+      // Querträger (Querschott des Fahrbahnkastens) über die ganze Breite: verteilt die Rohrlasten auf die Platte
+      const hq = S.deck.h, Iq = 0.02 * hq ** 3 / 12 + 2 * 0.4 * 0.025 * (hq / 2) ** 2;
+      for (let j = 0; j < zD.length - 1; j++) beams.push({ a: node(x, yd, zD[j]), b: node(x, yd, zD[j + 1]), E: MS.E, G: MS.E / 2.6, A: 0.02 * hq + 0.02, Iy: Iq, Iz: Iq * 3, J: Iq, grp: 'qt', gam: MS.gam });
+      return;
+    }
+    const ys = grid(yT, yd, 1.0);
+    for (let i = 0; i < ys.length - 1; i++) for (let j = 0; j < zA.length - 1; j++) {
+      const lo = i === 0, ids = [lo ? aN(x, zA[j], 't') : node(x, ys[i], zA[j]), lo ? aN(x, zA[j + 1], 't') : node(x, ys[i], zA[j + 1]), node(x, ys[i + 1], zA[j + 1]), node(x, ys[i + 1], zA[j])];
+      addShell(ids, wallMat, S.col.t, S.col.t, 'col', { m: 'c' + k });
+    }
+  });
+  // Vorlandpfeiler (Scheiben)
+  R.F.piers.forEach(q => {
+    const zg = G.ground(q.x), ys = grid(zg, yd, 1.2);
+    for (let i = 0; i < ys.length - 1; i++) for (let j = 0; j < zA.length - 1; j++)
+      addShell([node(q.x, ys[i], zA[j], i ? '' : 'P'), node(q.x, ys[i], zA[j + 1], i ? '' : 'P'), node(q.x, ys[i + 1], zA[j + 1]), node(q.x, ys[i + 1], zA[j])], MC, S.pier.t, S.pier.t, 'pier', { m: q.m });
+  });
+  // Lager
+  const fix = new Map(), F = (nd, dofs) => { const s = fix.get(nd) || new Set(); dofs.forEach(d => s.add(d)); fix.set(nd, s); };
+  for (const x of [0, G.L]) for (const z of zA) {
+    if (p.hinge === 0) { (box ? ['t', 'm', 'b'] : ['m']).forEach(l => F(aN(x, z, l), [0, 1, 2, 3, 4, 5])); }
+    else F(aN(x, z, 'm'), [0, 1, 2]);
+  }
+  nodes.forEach((q, i) => { if (key.has(`${q[0].toFixed(3)},${q[1].toFixed(3)},${q[2].toFixed(3)},P`) && key.get(`${q[0].toFixed(3)},${q[1].toFixed(3)},${q[2].toFixed(3)},P`) === i) F(i, [0, 1, 2, 3, 4, 5]); });
+  const zc = zD.reduce((b, z) => (Math.abs(z) < Math.abs(b) ? z : b), zD[0]);
+  for (const [x, fixed] of [[G.xL, !!p.nAL], [G.xR, !!p.nAR]]) for (const z of zD) { const nd = node(x, yd, z); F(nd, [1]); if (z === zc) F(nd, fixed ? [0, 2] : [2]); }   // Festlager am Widerlager nur mit Vorlandfeldern (Fuge über dem Kämpferpfeiler)
+  return { nodes, shells, beams, springs, fix, zA, zD, xsA, xsD: xsDD, dk, yd, box, bw, hd, secY, steel, Ma, tmD, tbD, deckMat, G, p, S, joints: [jL, jR].filter(x => x !== null) };
+}
+
+/* Lastfälle: G, UDS (ganz/links/rechts) exzentrisch in Spur 1, TS als 4 Radlasten (+ Spur 2) */
+function brShellLoads(M, R) {
+  const { nodes, shells, beams, G, p } = M, N = 6 * nodes.length;
+  const vec = () => new Float64Array(N), down = (f, nd, P) => { f[6 * nd + 1] -= P; };
+  const g = vec();
+  for (const s of shells) { const W = s.mat.gam * s.tm * s.el.area * (s.grp === 'deck' ? 1 : 1); s.ids.forEach(nd => down(g, nd, W / 4)); }
+  for (const b of beams) if (b.gam) { const L = Math.hypot(...v3.sub(nodes[b.b], nodes[b.a])), W = b.gam * b.A * L; down(g, b.a, W / 2); down(g, b.b, W / 2); }
+  const gA = R.LC.gA / p.b;   // Ausbau je m² Brückenfläche (Belag, Kappen, Geländer verschmiert)
+  const area = (f, pred) => M.dk.forEach(si => { const s = shells[si], c = s.ids.map(i => nodes[i]).reduce((a, q) => v3.add(a, v3.mul(q, 0.25)), [0, 0, 0]), q = pred(c[0], c[2]); if (q) s.ids.forEach(nd => down(f, nd, q * s.el.area / 4)); });
+  area(g, () => gA);
+  const lanes = R.LC.lane, z0 = -p.road / 2, inL1 = z => z >= z0 && z <= z0 + 3, inL2 = z => lanes > 1 && z > z0 + 3 && z <= z0 + 6;
+  const qz = z => (inL1(z) ? 9 : Math.abs(z) <= p.road / 2 ? 2.5 : 0);
+  const Q = { full: vec(), left: vec(), right: vec() };
+  area(Q.full, (x, z) => qz(z)); area(Q.left, (x, z) => (x >= 0 && x <= G.L / 2 ? qz(z) : 0)); area(Q.right, (x, z) => (x >= G.L / 2 && x <= G.L ? qz(z) : 0));
+  const wheel = (f, x, z, P) => {   // Radlast bilinear auf die Knoten des Plattenelements
+    const xs = M.xsD, zs = M.zD, i = Math.max(0, Math.min(xs.length - 2, xs.findIndex((v, k) => k < xs.length - 1 && x >= v && x <= xs[k + 1]))), j = Math.max(0, Math.min(zs.length - 2, zs.findIndex((v, k) => k < zs.length - 1 && z >= v && z <= zs[k + 1])));
+    const s = (x - xs[i]) / (xs[i + 1] - xs[i]), t = (z - zs[j]) / (zs[j + 1] - zs[j]);
+    const id = (a, b) => M.nodes.findIndex(q => Math.abs(q[0] - xs[a]) < 1e-6 && Math.abs(q[1] - M.yd) < 1e-6 && Math.abs(q[2] - zs[b]) < 1e-6);
+    [[i, j, (1 - s) * (1 - t)], [i + 1, j, s * (1 - t)], [i + 1, j + 1, s * t], [i, j + 1, (1 - s) * t]].forEach(([a, b, w]) => { const nd = id(a, b); if (nd >= 0) down(f, nd, P * w); });
+  };
+  const pos = [G.L / 4, 3 * G.L / 8, G.L / 2, 5 * G.L / 8, 3 * G.L / 4];
+  const tsAt = x0 => {   // Doppelachse(n) LM1 bei x0: Spur 1 am Rand (4 × 150 kN), Spur 2 (4 × 100 kN)
+    const f = vec(); x0 = Math.max(G.xL + 0.7, Math.min(G.xR - 0.7, x0));
+    for (const dx of [-0.6, 0.6]) {
+      for (const dz of [-1, 1]) wheel(f, x0 + dx, z0 + 1.5 + dz, 150);
+      if (lanes > 1) for (const dz of [-1, 1]) wheel(f, x0 + dx, z0 + 4.5 + dz, 100);
+    }
+    return { x: x0, f };
+  };
+  const TS = pos.map(tsAt);
+  // Temperatur: ΔT_N als Membran-Ersatzlast (Fahrbahn, Bogen, Querschotte, Querscheiben, Stahlrohre, Querträger), ΔT_M als Krümmung der Fahrbahnplatte
+  const Tv = tempValues(M.steel), hdk = R.S.deck.h;
+  const T = [['N', Tv.exp, 'ΔT_N,exp'], ['N', -Tv.con, 'ΔT_N,con'], ['M', Tv.heat, 'ΔT_M,heat'], ['M', -Tv.cool, 'ΔT_M,cool']].map(([kind, dT, lab]) => {
+    const f = vec();
+    shells.forEach(s => {
+      if (s.grp === 'pier' || (kind === 'M' && s.grp !== 'deck')) return;
+      const th = shellThermal(s, kind === 'N' ? dT : 0, kind === 'M' ? dT / hdk : 0);
+      if (!th) return;
+      s.ids.forEach((nd, i) => { for (let d = 0; d < 6; d++) f[6 * nd + d] += th[6 * i + d]; });
+    });
+    if (kind === 'N') for (const b of beams) if (b.grp === 'col' || b.grp === 'qt') {
+      const ex = v3.norm(v3.sub(nodes[b.b], nodes[b.a])), N0 = b.E * b.A * BR.T.aS * dT;
+      for (let d = 0; d < 3; d++) { f[6 * b.a + d] -= N0 * ex[d]; f[6 * b.b + d] += N0 * ex[d]; }
+    }
+    return { kind, dT, lab, f };
+  });
+  return { g, Q, TS, T, Tv, tsAt };
+}
+/* Temperatur-Ersatzlast einer Schale (global, 24): n0 = Dm·α·dT·[1,1,0], m0 = Db·α·κ·[1,1,0] (κ = ΔT_M/h, Seite der Normalen wärmer bei +) */
+function shellThermal(s, dTN, kM) {
+  const el = s.el, a = s.mat.alpha, up = el.n[1] >= 0 ? 1 : -1;
+  const n0 = (el.Dm[0][0] + el.Dm[0][1]) * a * dTN, m0 = (el.Db[0][0] + el.Db[0][1]) * a * kM * up;
+  if (!n0 && !m0) return null;
+  const fl = new Float64Array(24);
+  for (const xi of SH_GP) for (const et of SH_GP) {
+    const j = shJ(el.xl, el.yl, xi, et), w = j.det;
+    for (let i = 0; i < 4; i++) {
+      const Nx = j.inv[0][0] * j.dx[i] + j.inv[0][1] * j.de[i], Ny = j.inv[1][0] * j.dx[i] + j.inv[1][1] * j.de[i];
+      fl[6 * i] += Nx * n0 * w; fl[6 * i + 1] += Ny * n0 * w;          // Membran: ∫Bᵀ n0
+      fl[6 * i + 4] += Nx * m0 * w; fl[6 * i + 3] -= Ny * m0 * w;      // Platte: κx = Σ Nx θy, κy = −Σ Ny θx
+    }
+  }
+  const R = el.R, fg = new Float64Array(24);
+  for (let b = 0; b < 8; b++) for (let q = 0; q < 3; q++) fg[3 * b + q] = R[0][q] * fl[3 * b] + R[1][q] * fl[3 * b + 1] + R[2][q] * fl[3 * b + 2];
+  return fg;
+}
+function brShellSolve(M, loads) {
+  const { nodes, shells, beams, fix } = M, nn = nodes.length, N = 6 * nn;
+  const ord = nodes.map((q, i) => i).sort((a, b) => nodes[a][0] - nodes[b][0] || nodes[a][1] - nodes[b][1] || nodes[a][2] - nodes[b][2]);
+  const pos = new Int32Array(nn); ord.forEach((nd, k) => { pos[nd] = k; });
+  const dofs = ids => ids.flatMap(i => [0, 1, 2, 3, 4, 5].map(d => 6 * pos[i] + d));
+  const sp = M.springs || [], ed = [...shells.map(s => dofs(s.ids)), ...beams.map(b => dofs([b.a, b.b])), ...sp.map(q => dofs([q.a, q.b]))];
+  const S = skyline(N, ed);
+  shells.forEach((s, k) => { const Kg = toGlobal(s.el.Kl, s.el.R, 4), d = ed[k]; for (let i = 0; i < 24; i++) for (let j = i; j < 24; j++) skAdd(S, d[i], d[j], Kg[i][j]); });
+  beams.forEach((b, k) => { const e = beam3d(nodes[b.a], nodes[b.b], b.E, b.G, b.A, b.Iy, b.Iz, b.J); b.e = e; const Kg = toGlobal(e.Kl, e.R, 2), d = ed[shells.length + k]; for (let i = 0; i < 12; i++) for (let j = i; j < 12; j++) skAdd(S, d[i], d[j], Kg[i][j]); });
+  sp.forEach(q => q.dofs.forEach(d => { const i = 6 * pos[q.a] + d, j = 6 * pos[q.b] + d; skAdd(S, i, i, q.k); skAdd(S, j, j, q.k); skAdd(S, i, j, -q.k); }));
+  const fx = new Uint8Array(N); fix.forEach((set, nd) => set.forEach(d => { fx[6 * pos[nd] + d] = 1; }));
+  for (let j = 0; j < N; j++) {   // feste DOF: Zeile/Spalte im Profil nullen
+    if (fx[j]) { for (let i = S.fr[j]; i < j; i++) S.A[S.ptr[j] + (i - S.fr[j])] = 0; S.A[S.ptr[j] + (j - S.fr[j])] = 1; }
+    else for (let i = S.fr[j]; i < j; i++) if (fx[i]) S.A[S.ptr[j] + (i - S.fr[j])] = 0;
+    const dj = S.A[S.ptr[j] + (j - S.fr[j])]; if (Math.abs(dj) < 1e-6) S.A[S.ptr[j] + (j - S.fr[j])] += 1;   // isolierte Drehfreiheitsgrade
+  }
+  skFactor(S);
+  const U = loads.map(f => {
+    const b = new Float64Array(N); for (let nd = 0; nd < nn; nd++) for (let d = 0; d < 6; d++) b[6 * pos[nd] + d] = fx[6 * pos[nd] + d] ? 0 : f[6 * nd + d];
+    const x = skSolve(S, b), u = new Float64Array(N); for (let nd = 0; nd < nn; nd++) for (let d = 0; d < 6; d++) u[6 * nd + d] = x[6 * pos[nd] + d];
+    return u;
+  });
+  return { U, N, prof: S.ptr[N] };
+}
+function brShellResults(M, u, th) {   // je Schale: Membrankräfte/Momente lokal, Spannung längs (Mittelfläche) und Rand; th = {N: ΔT_N, M: ΔT_M} (Temperaturdehnung abziehen)
+  const hdk = M.S.deck.h;
+  return M.shells.map(s => {
+    const ug = new Float64Array(24); s.ids.forEach((nd, i) => { for (let d = 0; d < 6; d++) ug[6 * i + d] = u[6 * nd + d]; });
+    const r = shellRecover(s.el, ug), el = s.el;
+    if (th && s.grp !== 'pier') {
+      const a = s.mat.alpha, n0 = (el.Dm[0][0] + el.Dm[0][1]) * a * (th.N || 0), m0 = s.grp === 'deck' ? (el.Db[0][0] + el.Db[0][1]) * a * (th.M || 0) / hdk * (el.n[1] >= 0 ? 1 : -1) : 0;
+      r.N[0] -= n0; r.N[1] -= n0; r.M[0] -= m0; r.M[1] -= m0;
+    }
+    let dvec = v3.sub([1, 0, 0], v3.mul(el.n, el.n[0])); if (Math.hypot(...dvec) < 0.3) dvec = v3.sub([0, 1, 0], v3.mul(el.n, el.n[1])); dvec = v3.norm(dvec);
+    const c = v3.dot(dvec, el.e1), sn = v3.dot(dvec, el.e2), dir = (T) => T[0] * c * c + T[1] * sn * sn + 2 * T[2] * c * sn;
+    const nL = dir(r.N), mL = dir(r.M), sig = nL / s.tm / 1000, sb = 6 * mL / s.tb ** 2 / 1000;   // N/mm²; +M = Zug auf der Seite der Normalen
+    const up = el.n[1] >= 0, sPos = sig + sb, sNeg = sig - sb;
+    return { N: r.N, M: r.M, nL, mL, sig, sTop: up ? sPos : sNeg, sBot: up ? sNeg : sPos, sMax: Math.max(sPos, sNeg), sMin: Math.min(sPos, sNeg), mq: (up ? -1 : 1) * r.M[1] };   // mq: Quermoment, + = Zug unten
+  });
+}
+if (typeof module !== 'undefined') module.exports = { shellElem, shellRecover, beam3d, toGlobal, skyline, skAdd, skFactor, skSolve, brShellModel, brShellLoads, brShellSolve, brShellResults };
+
+/* Bogenstaumauer: Geometrie, Schalenmodell, Lastfälle, Lastfallgruppen, Nachweise (zulässige Spannungen)
+ * Achsen: x quer zum Tal (links − / rechts +), y lotrecht (Gründung y = 0), z in Fließrichtung (Wasserseite −z, Luftseite +z).
+ * Schalenelemente aus ../bruecke/shell.js (QM6 + MITC4), 6 DOF je Knoten. Einheiten kN, m; Spannungen N/mm².
+ */
+
+const SM = {
+  E: 25e6, nu: 0.2, gam: 24, alpha: 1e-5, gw: 10,      // Massenbeton, E 25 GPa
+  FS: { n: 3.0, a: 2.0, e: 1.0 },                       // Sicherheitsbeiwerte auf die Druckfestigkeit (wie USBR-Kriterien)
+  FSt: { n: 2.0, a: 1.5, e: 1.0 },                      // auf die Zugfestigkeit (Annahme)
+  kM: 4.5, kF: 1.0,                                     // Felsnachgiebigkeit nach Vogt (vereinfachte Beiwerte)
+};
+const SM_SIT = { n: 'Normal', a: 'Außergewöhnlich (Hochwasser)', e: 'Extrem (Erdbeben)' };
+const SM_CASES = ['G Eigengewicht', 'W Stauziel', 'W Absenkziel', 'W Hochwasser (Kronenstau)', 'T Sommer', 'T Winter', 'E Erdbeben (pseudostatisch)', 'Eis'];
+function smDefaults() {
+  return { name: 'Gewölbemauer 120 m', H: 120, Bc: 300, Bb: 40, m: 1.0, phi: 50, tc: 6, tb: 24, tk: 0.3, ov: 8, fb: 3, hA: 60, Er: 20, Tg: 4, alpha: 0.1, ice: 100, gst: 'block', fc: 30, ft: 2.0, nx: 48, nz: 24 };
+}
+function smGeo(p) {
+  const H = p.H, b0 = p.Bb / 2, b1 = p.Bc / 2, ph = p.phi * Math.PI / 180;
+  const B = y => b0 + (b1 - b0) * Math.pow(Math.max(0, y / H), p.m);          // halbe Sehne auf Höhe y (Talform)
+  const Rr = y => B(y) / Math.sin(ph);                                          // Bogen mit konstantem Öffnungswinkel
+  const z0 = y => -p.ov * 4 * (y / H) * (1 - y / H);                            // Kragträger im Scheitel: Ausbauchung zur Wasserseite
+  const tAt = (y, th) => (p.tc + (p.tb - p.tc) * (1 - y / H)) * (1 + p.tk * (th / ph) ** 2);
+  const pt = (y, th) => { const r = Rr(y); return [r * Math.sin(th), y, z0(y) + r * (1 - Math.cos(th))]; };
+  const yGround = x => { const a = Math.abs(x); return a <= b0 ? 0 : H * Math.pow((a - b0) / (b1 - b0), 1 / p.m); };
+  const hSZ = H - p.fb, hHW = H, hAZ = Math.min(p.hA, hSZ - 1);
+  return { H, b0, b1, ph, B, Rr, z0, tAt, pt, yGround, hSZ, hHW, hAZ };
+}
+
+/* Netz: Bogenringe j = 0…nz (Höhe), Knoten i = 0…nx über den Öffnungswinkel; Rand j = 0 und i = 0, nx liegt auf dem Fels */
+function smModel(p) {
+  const G = smGeo(p), nx = p.nx, nz = p.nz, nodes = [], nTh = [], nY = [], id = (i, j) => j * (nx + 1) + i;
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const th = G.ph * (2 * i / nx - 1), y = G.H * j / nz; nodes.push(G.pt(y, th)); nTh.push(th); nY.push(y); }
+  const mat = { E: SM.E, nu: SM.nu, gam: SM.gam, alpha: SM.alpha };
+  const shells = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const ids = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)], yc = G.H * (j + 0.5) / nz, thc = G.ph * (2 * (i + 0.5) / nx - 1), t = G.tAt(yc, thc);
+    const el = shellElem(ids.map(k => nodes[k]), mat, t, t);
+    // Richtungen: h waagrecht längs Bogen, v in der Fläche nach oben; Normale n zeigt zur Luftseite
+    const th_ = v3.norm(v3.cross([0, 1, 0], el.n)), tv = v3.cross(el.n, th_);
+    shells.push({ ids, i, j, t, el, yc, thc, mat, th: th_, tv, c: el.c });
+  }
+  // Felsrand: Knoten, Einflusslänge, Dicke
+  const bnd = new Map(), addB = (k, L, t) => { const o = bnd.get(k) || { L: 0, t: 0, w: 0 }; o.L += L; o.t += t * L; o.w += L; bnd.set(k, o); };
+  const dist = (a, b) => Math.hypot(...v3.sub(nodes[a], nodes[b]));
+  for (let i = 0; i < nx; i++) { const a = id(i, 0), b = id(i + 1, 0), L = dist(a, b), t = G.tAt(0, G.ph * (2 * (i + 0.5) / nx - 1)); addB(a, L / 2, t); addB(b, L / 2, t); }
+  for (const i of [0, nx]) for (let j = 0; j < nz; j++) { const a = id(i, j), b = id(i, j + 1), L = dist(a, b), t = G.tAt(G.H * (j + 0.5) / nz, i ? G.ph : -G.ph); addB(a, L / 2, t); addB(b, L / 2, t); }
+  bnd.forEach(o => { o.t /= o.w; });
+  return { p, G, nodes, nTh, nY, shells, bnd, nx, nz, id, rigid: p.Er >= 100 };
+}
+
+/* Lastvektoren */
+function smLoads(M) {
+  const { nodes, shells, G, p } = M, N = 6 * nodes.length, vec = () => new Float64Array(N);
+  const surf = (f, pr) => {   // Flächenlast normal zur Wasserseite (drückt zur Luftseite), 4×4-Mittelpunktregel
+    for (const s of shells) {
+      const el = s.el, P = s.ids.map(k => nodes[k]);
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+        const xi = -0.75 + 0.5 * a, et = -0.75 + 0.5 * b, Nn = shN(xi, et), y = Nn.reduce((t, w, q) => t + w * P[q][1], 0), q = pr(y);
+        if (q <= 0) continue;
+        const w = shJ(el.xl, el.yl, xi, et).det * 0.25 * q;
+        for (let k = 0; k < 4; k++) for (let d = 0; d < 3; d++) f[6 * s.ids[k] + d] += Nn[k] * w * el.n[d];
+      }
+    }
+    return f;
+  };
+  const W = h => surf(vec(), y => SM.gw * (h - y));
+  const g = vec();
+  if (p.gst !== 'block') for (const s of shells) { const Wt = SM.gam * s.t * s.el.area; s.ids.forEach(k => { g[6 * k + 1] -= Wt / 4; }); }
+  // Erdbeben: Trägheit der Mauer + Westergaard bei Stauziel, beide in +z (Kombination mit ±1)
+  const E = surf(vec(), y => (y < G.hSZ ? 7 / 8 * p.alpha * SM.gw * Math.sqrt(G.hSZ * (G.hSZ - y)) : 0));
+  for (const s of shells) { const Wt = p.alpha * SM.gam * s.t * s.el.area; s.ids.forEach(k => { E[6 * k + 2] += Wt / 4; }); }
+  // Eis: Linienlast auf Höhe Stauziel
+  const I = vec(), dy = G.H / M.nz, jI = Math.min(M.nz - 1, Math.floor(G.hSZ / dy)), et = 2 * (G.hSZ - jI * dy) / dy - 1;
+  if (p.ice > 0) for (const s of shells) if (s.j === jI) {
+    const P = s.ids.map(k => nodes[k]), pa = shN(-1, et).reduce((t, w, q) => v3.add(t, v3.mul(P[q], w)), [0, 0, 0]), pb = shN(1, et).reduce((t, w, q) => v3.add(t, v3.mul(P[q], w)), [0, 0, 0]), L = Math.hypot(...v3.sub(pb, pa));
+    for (const xi of [-0.75, -0.25, 0.25, 0.75]) { const Nn = shN(xi, et); for (let k = 0; k < 4; k++) for (let d = 0; d < 3; d++) I[6 * s.ids[k] + d] += Nn[k] * p.ice * L / 4 * s.el.n[d]; }
+  }
+  // Temperatur: mittlere Änderung T_m = 57,57/(t + 2,44) je nach Dicke, Gradient Luftseite ±Tg
+  const Tm = t => 57.57 / (t + 2.44);
+  const T = [1, -1].map(sg => {
+    const f = vec(), n0 = new Float64Array(shells.length), m0 = new Float64Array(shells.length);
+    shells.forEach((s, k) => {
+      const el = s.el, dN = sg * Tm(s.t), kap = sg * p.Tg / s.t;
+      n0[k] = (el.Dm[0][0] + el.Dm[0][1]) * SM.alpha * dN; m0[k] = (el.Db[0][0] + el.Db[0][1]) * SM.alpha * kap;   // Normalenseite (Luft) wärmer bei +
+      const fl = new Float64Array(24);
+      for (const xi of SH_GP) for (const e2 of SH_GP) {
+        const j = shJ(el.xl, el.yl, xi, e2), w = j.det;
+        for (let i = 0; i < 4; i++) {
+          const Nx = j.inv[0][0] * j.dx[i] + j.inv[0][1] * j.de[i], Ny = j.inv[1][0] * j.dx[i] + j.inv[1][1] * j.de[i];
+          fl[6 * i] += Nx * n0[k] * w; fl[6 * i + 1] += Ny * n0[k] * w; fl[6 * i + 4] += Nx * m0[k] * w; fl[6 * i + 3] -= Ny * m0[k] * w;
+        }
+      }
+      const R = el.R;
+      for (let b = 0; b < 8; b++) for (let q = 0; q < 3; q++) { const v = R[0][q] * fl[3 * b] + R[1][q] * fl[3 * b + 1] + R[2][q] * fl[3 * b + 2]; f[6 * s.ids[b >> 1] + 3 * (b & 1) + q] += v; }
+    });
+    return { f, n0, m0, Tm: sg * Tm(p.tc), Tmb: sg * Tm(p.tb), Tg: sg * p.Tg };
+  });
+  return { g, W, E, I, T, jI };
+}
+
+/* Steifigkeit (Skyline, einmal zerlegt) und Lösung für viele rechte Seiten */
+function smSolve(M, loads) {
+  const { nodes, shells, nx, nz, bnd, p } = M, nn = nodes.length, N = 6 * nn;
+  const pos = new Int32Array(nn);   // Nummerierung entlang der kürzeren Netzrichtung
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) pos[j * (nx + 1) + i] = nz <= nx ? i * (nz + 1) + j : j * (nx + 1) + i;
+  const dofs = ids => ids.flatMap(i => [0, 1, 2, 3, 4, 5].map(d => 6 * pos[i] + d));
+  const ed = shells.map(s => dofs(s.ids)), S = skyline(N, ed);
+  shells.forEach((s, k) => { const Kg = toGlobal(s.el.Kl, s.el.R, 4), d = ed[k]; for (let i = 0; i < 24; i++) for (let j = i; j < 24; j++) skAdd(S, d[i], d[j], Kg[i][j]); });
+  const fx = new Uint8Array(N), Er = p.Er * 1e6;
+  bnd.forEach((o, nd) => {
+    for (let d = 0; d < 6; d++) {
+      const q = 6 * pos[nd] + d;
+      if (M.rigid) fx[q] = 1;
+      else skAdd(S, q, q, d < 3 ? Er / SM.kF * o.L : Er * o.t * o.t / SM.kM * o.L);
+    }
+  });
+  for (let j = 0; j < N; j++) {
+    if (fx[j]) { for (let i = S.fr[j]; i < j; i++) S.A[S.ptr[j] + (i - S.fr[j])] = 0; S.A[S.ptr[j] + (j - S.fr[j])] = 1; }
+    else for (let i = S.fr[j]; i < j; i++) if (fx[i]) S.A[S.ptr[j] + (i - S.fr[j])] = 0;
+  }
+  skFactor(S);
+  const U = loads.map(f => {
+    const b = new Float64Array(N); for (let nd = 0; nd < nn; nd++) for (let d = 0; d < 6; d++) b[6 * pos[nd] + d] = fx[6 * pos[nd] + d] ? 0 : f[6 * nd + d];
+    const x = skSolve(S, b), u = new Float64Array(N); for (let nd = 0; nd < nn; nd++) for (let d = 0; d < 6; d++) u[6 * nd + d] = x[6 * pos[nd] + d];
+    return u;
+  });
+  return { U, N, prof: S.ptr[N] };
+}
+
+/* Spannungen je Element an beiden Oberflächen: h = Bogenrichtung (waagrecht), v = Kragträger (lotrecht), Wasserseite (U) / Luftseite (D) */
+function smStress(M, u, th) {
+  const n = M.shells.length, o = { hU: new Float64Array(n), vU: new Float64Array(n), tU: new Float64Array(n), hD: new Float64Array(n), vD: new Float64Array(n), tD: new Float64Array(n), nh: new Float64Array(n) };
+  M.shells.forEach((s, k) => {
+    const ug = new Float64Array(24); s.ids.forEach((nd, i) => { for (let d = 0; d < 6; d++) ug[6 * i + d] = u[6 * nd + d]; });
+    const r = shellRecover(s.el, ug), el = s.el;
+    if (th) { r.N[0] -= th.n0[k]; r.N[1] -= th.n0[k]; r.M[0] -= th.m0[k]; r.M[1] -= th.m0[k]; }
+    const c1 = v3.dot(s.th, el.e1), s1 = v3.dot(s.th, el.e2), c2 = v3.dot(s.tv, el.e1), s2 = v3.dot(s.tv, el.e2);
+    const rot = T => [T[0] * c1 * c1 + T[1] * s1 * s1 + 2 * T[2] * c1 * s1, T[0] * c2 * c2 + T[1] * s2 * s2 + 2 * T[2] * c2 * s2, T[0] * c1 * c2 + T[1] * s1 * s2 + T[2] * (c1 * s2 + s1 * c2)];
+    const Nn = rot(r.N), Mm = rot(r.M), t = s.t;
+    for (let q = 0; q < 3; q++) {
+      const sm = Nn[q] / t / 1000, sb = 6 * Mm[q] / t ** 2 / 1000;   // + M: Zug auf der Normalenseite (Luftseite)
+      o[['hD', 'vD', 'tD'][q]][k] = sm + sb; o[['hU', 'vU', 'tU'][q]][k] = sm - sb;
+    }
+    o.nh[k] = Nn[0];
+  });
+  return o;
+}
+/* Eigengewicht auf den freistehenden Kragträgern (Blockfugen vor dem Injizieren offen): lotrechter Schnitt bei x, Breite 1 m */
+function smGblock(M) {
+  const { G, shells, nodes, p } = M, n = shells.length, steps = 48;
+  const sec = (x, y) => { const R = G.Rr(y), s = Math.min(1, Math.abs(x) / R), th = Math.sign(x) * Math.asin(s), tz = G.tAt(y, th) / Math.cos(th); return { tz, zc: G.z0(y) + R * (1 - Math.cos(th)) }; };
+  const NM = (x, y) => {   // Normalkraft und Moment (um den Schwerpunkt bei y) aus dem Gewicht darüber
+    const a = sec(x, y); let Nk = 0, Mk = 0; const dy = (G.H - y) / steps;
+    for (let k = 0; k < steps; k++) { const q = sec(x, y + (k + 0.5) * dy), w = SM.gam * q.tz * dy; Nk += w; Mk += w * (q.zc - a.zc); }
+    return { N: Nk, M: Mk, tz: a.tz };
+  };
+  const o = { hU: new Float64Array(n), vU: new Float64Array(n), tU: new Float64Array(n), hD: new Float64Array(n), vD: new Float64Array(n), tD: new Float64Array(n), nh: new Float64Array(n) };
+  shells.forEach((s, k) => { const r = NM(s.c[0], s.c[1]); o.vU[k] = (-r.N / r.tz + 6 * r.M / r.tz ** 2) / 1000; o.vD[k] = (-r.N / r.tz - 6 * r.M / r.tz ** 2) / 1000; });
+  // Durchbiegung zur Luftseite: u_z = ∫∫ M/(E I) vom Fels bis y
+  const u = new Float64Array(6 * nodes.length);
+  nodes.forEach((q, i) => {
+    const x = q[0], y0 = Math.min(G.yGround(x), q[1]), y = q[1]; if (y - y0 < 1e-6) return;
+    const ns = 24, dy = (y - y0) / ns; let psi = 0, uz = 0;
+    for (let k = 0; k < ns; k++) { const r = NM(x, y0 + (k + 0.5) * dy), kap = r.M / (SM.E * r.tz ** 3 / 12); uz += (psi + 0.5 * kap * dy) * dy; psi += kap * dy; }
+    u[6 * i + 2] = uz;
+  });
+  return { o, u };
+}
+
+/* Lastfallgruppen (keine Eurocode-Regel für Talsperren): alle Beiwerte 1,0, Nachweis mit zulässigen Spannungen f/FS */
+function smCombos(p) {
+  const C = [], add = (sit, nz, lab) => C.push({ sit, nz, lab });
+  for (const [w, wl] of [[null, 'Becken leer'], [2, 'W Absenkziel'], [1, 'W Stauziel']]) for (const [t, tl] of [[4, 'Sommer'], [5, 'Winter']]) add('n', [[0, 1], ...(w === null ? [] : [[w, 1]]), [t, 1]], `G + ${wl} + T ${tl}`);
+  if (p.ice > 0) add('n', [[0, 1], [1, 1], [5, 1], [7, 1]], 'G + W Stauziel + T Winter + Eis');
+  for (const [t, tl] of [[4, 'Sommer'], [5, 'Winter']]) add('a', [[0, 1], [3, 1], [t, 1]], `G + W Hochwasser + T ${tl}`);
+  if (p.alpha > 0) for (const [t, tl] of [[4, 'Sommer'], [5, 'Winter']]) for (const e of [1, -1]) add('e', [[0, 1], [1, 1], [t, 1], [6, e]], `G + W Stauziel + T ${tl} ${e > 0 ? '+' : '−'} E`);
+  return C;
+}
+const smPrin = (h, v, t) => { const m = (h + v) / 2, r = Math.sqrt(((h - v) / 2) ** 2 + t * t); return [m + r, m - r]; };
+/* Hüllkurve über eine Liste von Kombinationen: je Element und Seite σ1 max, σ3 min, σh/σv min/max mit maßgebender Kombination */
+function smEnv(A, items) {
+  const n = A.M.shells.length, mk = v => new Float64Array(n).fill(v), ik = () => new Int32Array(n), E = { items, n: items.length };
+  for (const f of ['U', 'D']) for (const q of ['s1', 'h', 'v']) { E[q + 'max' + f] = mk(-1e18); E[q + 'maxC' + f] = ik(); }
+  for (const f of ['U', 'D']) for (const q of ['s3', 'h', 'v']) { E[q + 'min' + f] = mk(1e18); E[q + 'minC' + f] = ik(); }
+  E.eta = new Float64Array(n); E.ec = new Float64Array(n); E.et = new Float64Array(n); E.etaC = ik(); E.etaF = new Uint8Array(n); E.etaK = new Uint8Array(n);
+  const rc = A.rc;
+  items.forEach((c, ci) => {
+    const fsC = A.allow(c.sit);
+    for (let k = 0; k < n; k++) for (const f of ['U', 'D']) {
+      let h = 0, v = 0, t = 0; for (const [i, w] of c.nz) { const r = rc[i]; h += w * r['h' + f][k]; v += w * r['v' + f][k]; t += w * r['t' + f][k]; }
+      const [s1, s3] = smPrin(h, v, t);
+      if (s1 > E['s1max' + f][k]) { E['s1max' + f][k] = s1; E['s1maxC' + f][k] = ci; }
+      if (s3 < E['s3min' + f][k]) { E['s3min' + f][k] = s3; E['s3minC' + f][k] = ci; }
+      if (h > E['hmax' + f][k]) { E['hmax' + f][k] = h; E['hmaxC' + f][k] = ci; } if (h < E['hmin' + f][k]) { E['hmin' + f][k] = h; E['hminC' + f][k] = ci; }
+      if (v > E['vmax' + f][k]) { E['vmax' + f][k] = v; E['vmaxC' + f][k] = ci; } if (v < E['vmin' + f][k]) { E['vmin' + f][k] = v; E['vminC' + f][k] = ci; }
+      if (fsC) { const ec = -s3 / fsC.c, et = s1 / fsC.t, e = Math.max(ec, et); if (ec > E.ec[k]) E.ec[k] = ec; if (et > E.et[k]) E.et[k] = et; if (e > E.eta[k]) { E.eta[k] = e; E.etaC[k] = ci; E.etaF[k] = f === 'U' ? 0 : 1; E.etaK[k] = et > ec ? 1 : 0; } }
+    }
+  });
+  // Verformung: Kombination mit größter Verschiebung zur Luftseite an der Krone
+  let wb = -1e18, wc = 0; const cn = A.crown;
+  items.forEach((c, ci) => { let w = 0; for (const [i, f] of c.nz) w += f * A.U[i][6 * cn + 2]; if (Math.abs(w) > Math.abs(wb)) { wb = w; wc = ci; } });
+  E.wc = wc; E.w = wb; E.u = new Float64Array(A.U[0].length); for (const [i, f] of items[wc].nz) { const U = A.U[i]; for (let q = 0; q < U.length; q++) E.u[q] += f * U[q]; }
+  return E;
+}
+
+function smAnalyze(p) {
+  const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
+  const M = smModel(p), G = M.G, L = smLoads(M), nLev = 24;
+  const levels = Array.from({ length: nLev + 1 }, (_, k) => G.hHW * k / nLev);
+  const rhs = [L.g, L.W(G.hSZ), L.W(G.hAZ), L.W(G.hHW), L.T[0].f, L.T[1].f, L.E, L.I, ...levels.map(h => L.W(h))];
+  const sol = smSolve(M, rhs), nC = 8;
+  const U = sol.U.slice(0, nC), rc = U.map((u, k) => smStress(M, u, k === 4 ? L.T[0] : k === 5 ? L.T[1] : null));
+  if (p.gst === 'block') { const gb = smGblock(M); U[0] = gb.u; rc[0] = gb.o; }
+  const lev = { h: levels, U: sol.U.slice(nC), rc: [] };
+  const crown = M.id(M.nx / 2 | 0, M.nz);
+  const fc = p.fc, ft = p.ft, allow = sit => (SM.FS[sit] ? { c: fc / SM.FS[sit], t: ft / SM.FSt[sit] } : null);
+  const A = { p, M, G, L, U, rc, lev, crown, allow, EC: smCombos(p), nC, sol };
+  A.env = {}; A.envOf = key => A.env[key] || (A.env[key] = smEnv(A, key === 'all' ? A.EC : A.EC.filter(c => c.sit === key)));
+  const E = A.envOf('all');
+  A.eta = E.eta; A.etaCk = E.ec; A.etaTk = E.et; let k = 0; for (let i = 1; i < E.eta.length; i++) if (E.eta[i] > E.eta[k]) k = i;
+  A.etaMax = E.eta[k]; A.gov = { k, c: E.items[E.etaC[k]], face: E.etaF[k] ? 'Luftseite' : 'Wasserseite', kind: E.etaK[k] ? 'Zug' : 'Druck' };
+  // Kennwerte
+  let F = 0, Vol = 0; for (const s of M.shells) { F += s.el.area; Vol += s.el.area * s.t; }
+  A.F = F; A.V = Vol; A.C = F * F / (Vol * G.H);   // Schlankheit nach Lombardi
+  const sumS = (key, sel) => { let lo = 1e18, hi = -1e18; const e = A.envOf(key); for (let i = 0; i < e.eta.length; i++) for (const f of ['U', 'D']) { lo = Math.min(lo, e['s3min' + f][i]); hi = Math.max(hi, e['s1max' + f][i]); } return { lo, hi }; };
+  A.sum = {}; for (const s of ['n', 'a', 'e']) if (A.EC.some(c => c.sit === s)) { const r = sumS(s), al = allow(s); A.sum[s] = { ...r, al, etaC: -r.lo / al.c, etaT: r.hi / al.t }; }
+  // Krone: Verschiebung zur Luftseite (G + W Stauziel, normal)
+  A.uCrown = (U[0][6 * crown + 2] + U[1][6 * crown + 2]) * 1000;
+  // Handrechnung Kesselformel im Scheitel: σ = γw (h − y) R / t gegen FE (Membranspannung Bogen, Lastfall W Stauziel)
+  A.hand = [0.15, 0.35, 0.55, 0.75].map(f => {
+    const j = Math.min(M.nz - 1, Math.floor(f * M.nz)), s = M.shells.find(q => q.j === j && q.i === (M.nx / 2 | 0)), y = s.c[1], R = G.Rr(y), t = s.t;
+    const hand = -SM.gw * Math.max(0, G.hSZ - y) * R / t / 1000, fe = (rc[1].hU[M.shells.indexOf(s)] + rc[1].hD[M.shells.indexOf(s)]) / 2;
+    return { y, R, t, hand, fe, share: hand ? fe / hand : 0 };
+  });
+  A.ms = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
+  return A;
+}
+/* Spannungen eines Wasserstands der Reihe (lazy) */
+function smLevel(A, k) { return A.lev.rc[k] || (A.lev.rc[k] = smStress(A.M, A.lev.U[k], null)); }
+if (typeof module !== 'undefined') module.exports = { SM, smDefaults, smGeo, smModel, smLoads, smSolve, smAnalyze, smEnv, smLevel, smPrin };
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 0) => (+x).toLocaleString('de-AT', { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const KEY = 'bogenstaumauer-v2';
+const PLANREF = { img: 'plan_sm01.jpg', cap: 'Beispielplan SM-01 (für den Vortrag erzeugt): Grundriss, Ansicht von unterwasser, Schnitt im Scheitel. Höhe, Talform, Öffnungswinkel, Dicken, Ausbauchung, Stauziele und Felsmodul daraus abgelesen.' };
+const PRESETS = [
+  { label: 'Staumauer aus Plan', p: { name: 'Gewölbemauer SM-01 (Beispielplan)', H: 105, Bc: 260, Bb: 36, m: 0.9, phi: 52, tc: 5.5, tb: 21, tk: 0.3, ov: 7, fb: 2.5, hA: 55, Er: 18, Tg: 4, alpha: 0.1, ice: 100, fc: 30, ft: 2.0, ref: PLANREF } },
+  { label: 'Gewölbemauer 120 m', p: { name: 'Gewölbemauer 120 m, V-Tal' } },
+  { label: 'Hohe Mauer 200 m', p: { name: 'Hohe Gewölbemauer 200 m, U-Tal', H: 200, Bc: 420, Bb: 70, m: 0.6, phi: 48, tc: 10, tb: 46, tk: 0.3, ov: 14, fb: 4, hA: 90 } },
+  { label: 'Schlank 80 m', p: { name: 'Schlanke Mauer 80 m, enge Schlucht', H: 80, Bc: 170, Bb: 24, m: 1.0, phi: 55, tc: 4, tb: 13, tk: 0.3, ov: 6, fb: 2, hA: 35 } },
+  { label: 'Breites Tal', p: { name: 'Breites Tal 90 m, dicke Mauer', H: 90, Bc: 380, Bb: 120, m: 1.2, phi: 42, tc: 7, tb: 32, tk: 0.4, ov: 4, fb: 3, hA: 45 } },
+];
+let P = { ...smDefaults(), ...PRESETS[0].p };
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.H) P = { ...smDefaults(), ...s }; } catch (e) {}
+let R = null, mode = 'mat', ETAK = 'c';
+const sliders = ['H', 'Bc', 'Bb', 'm', 'Er', 'phi', 'ov', 'tc', 'tb', 'tk', 'fb', 'hA'], inputs = ['alpha', 'ice', 'Tg', 'fc', 'ft', 'gst', 'mesh'];
+const units = { H: ' m', Bc: ' m', Bb: ' m', ov: ' m', tc: ' m', tb: ' m', fb: ' m', hA: ' m' };
+function toUI() {
+  sliders.forEach(k => {
+    $(k).value = P[k];
+    $('o_' + k).textContent = k === 'phi' ? fmt(2 * P.phi) + '°' : k === 'Er' ? (P.Er >= 100 ? 'starr' : fmt(P.Er) + ' GPa') : k === 'm' ? fmt(P.m, 2) : k === 'tk' ? '+' + fmt(P.tk * 100) + ' %' : fmt(P[k], Number.isInteger(+P[k]) ? 0 : 1) + (units[k] || '');
+  });
+  inputs.forEach(k => { $(k).value = k === 'mesh' ? P.nx : P[k]; });
+  $('hA').max = Math.max(5, P.H - P.fb - 2);
+  document.querySelectorAll('#presets .chip').forEach(b => b.setAttribute('aria-pressed', PRESETS[+b.dataset.i].p.name === P.name));
+}
+$('presets').innerHTML = PRESETS.map((x, i) => `<button class="chip" data-i="${i}">${esc(x.label)}</button>`).join('');
+$('presets').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; P = { ...smDefaults(), ...PRESETS[+b.dataset.i].p }; V && (V.placed = false); update(true); });
+$('ctl').addEventListener('input', e => {
+  const k = e.target.id; if (!sliders.includes(k) && !inputs.includes(k)) return;
+  if (k === 'gst') P.gst = e.target.value; else if (k === 'mesh') { P.nx = +e.target.value; P.nz = P.nx / 2; } else P[k] = +e.target.value;
+  if (P.Bb > P.Bc - 20) P.Bb = P.Bc - 20; if (P.tb < P.tc) P.tb = P.tc; if (P.hA > P.H - P.fb - 2) P.hA = P.H - P.fb - 2;
+  P.name = 'Eigene Geometrie'; delete P.ref; clearTimeout(window._ut); window._ut = setTimeout(() => update(false), 80); toUI();
+});
+document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; mode = b.dataset.mode; document.querySelectorAll('.modes .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); paint(); legend(); });
+
+/* ---------- Farben ---------- */
+const STOPS = [[0, [47, 163, 107]], [0.5, [156, 201, 74]], [0.78, [242, 193, 78]], [1.0, [240, 138, 36]]];
+function etaRGB(e) { e = Math.max(0, Math.min(1, e)); for (let i = 1; i < STOPS.length; i++) if (e <= STOPS[i][0]) { const [a, A] = STOPS[i - 1], [b, B] = STOPS[i], t = (e - a) / (b - a); return A.map((v, k) => Math.round(v + (B[k] - v) * t)); } return STOPS[STOPS.length - 1][1]; }
+const etaCSS = e => `rgb(${(e > 1 ? [229, 56, 42] : etaRGB(e)).join(',')})`;
+const FERAMP = [[0, [31, 59, 115]], [0.25, [44, 127, 184]], [0.45, [65, 182, 196]], [0.75, [253, 174, 97]], [1, [215, 25, 28]]];
+function feRGB(x) { x = Math.max(0, Math.min(1, x)); for (let i = 1; i < FERAMP.length; i++) if (x <= FERAMP[i][0]) { const [a, A] = FERAMP[i - 1], [b, B] = FERAMP[i], t = (x - a) / (b - a); return A.map((v, k) => (v + (B[k] - v) * t) / 255); } return FERAMP[4][1].map(v => v / 255); }
+const feLin = rgb => rgb.map(c => Math.pow(c, 2.2));
+const cssRGB = x => `rgb(${feRGB(x).map(q => Math.round(q * 255)).join(',')})`;
+
+/* ---------- 3D ---------- */
+const HAS3D = !!window.THREE;
+const lin = c => new THREE.Color(c).convertSRGBToLinear();
+function makeView(canvas, host) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 1, 20000);
+  const ctrl = new THREE.OrbitControls(cam, canvas);
+  ctrl.enableDamping = true; ctrl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; ctrl.autoRotateSpeed = 0.35;
+  ctrl.maxPolarAngle = Math.PI * 0.62; ctrl.addEventListener('start', () => { ctrl.autoRotate = false; });
+  scene.add(new THREE.HemisphereLight(0xdde6ff, 0x3a2a1a, 0.6));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 1.35); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008;
+  scene.add(sun); scene.add(sun.target);
+  const fill = new THREE.DirectionalLight(0x9fb8ff, 0.35); scene.add(fill);
+  const group = new THREE.Group(); scene.add(group);
+  const v = { renderer, scene, cam, ctrl, sun, fill, group, host };
+  v.resize = () => { const W = host.clientWidth, H = host.clientHeight; renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); };
+  new ResizeObserver(v.resize).observe(host); v.resize();
+  return v;
+}
+const stage = $('stage'), cv = $('cv');
+let V = null;
+const noise = (x, z) => Math.sin(x * 0.037 + z * 0.021) * 0.9 + Math.sin(x * 0.011 - z * 0.053) * 1.3 + Math.sin(x * 0.13 + z * 0.09) * 0.25;
+/* Mauerkörper: Mittelfläche ± t/2 in Knotennormalen; col(k) = Farbe je Element */
+function damNormals(M) {
+  const nn = M.nodes.map(() => [0, 0, 0]);
+  M.shells.forEach(s => s.ids.forEach(i => { nn[i] = v3.add(nn[i], s.el.n); }));
+  return nn.map(v3.norm);
+}
+function damSolid(col) {
+  const M = R.M, G = R.G, nrm = damNormals(M), pos = [], cl = [];
+  const tN = i => G.tAt(M.nY[i], M.nTh[i]);
+  const up = i => v3.sub(M.nodes[i], v3.mul(nrm[i], tN(i) / 2)), dn = i => v3.add(M.nodes[i], v3.mul(nrm[i], tN(i) / 2));
+  const quad = (a, b, c, d, rgb) => { [a, b, c, a, c, d].forEach(q => { pos.push(...q); cl.push(...rgb); }); };
+  M.shells.forEach((s, k) => {
+    const [a, b, c, d] = s.ids, rgb = col(k);
+    quad(dn(a), dn(b), dn(c), dn(d), rgb); quad(up(a), up(d), up(c), up(b), rgb);
+    if (s.j === M.nz - 1) quad(up(d), dn(d), dn(c), up(c), rgb.map(v => v * 0.9));   // Krone
+  });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); geo.computeVertexNormals();
+  const me = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })); me.castShadow = true; me.receiveShadow = true;
+  return me;
+}
+/* Wasserfläche auf Höhe h: von der Wasserseite der Mauer bis weit stromauf */
+function waterSurface(h, color, opacity) {
+  const G = R.G, n = 40, zFar = -Math.max(2.2 * G.H, 1.4 * G.b1), pos = [];
+  const P = th => { const q = G.pt(h, th), t = G.tAt(h, th); return [q[0], h, q[2] - t / 2 * Math.cos(th)]; };
+  for (let i = 0; i < n; i++) {
+    const t0 = G.ph * (2 * i / n - 1), t1 = G.ph * (2 * (i + 1) / n - 1), a = P(t0), b = P(t1), c = [b[0], h, zFar], d = [a[0], h, zFar];
+    pos.push(...a, ...d, ...c, ...a, ...c, ...b);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.1, transparent: opacity < 1, opacity, side: THREE.DoubleSide, depthWrite: opacity >= 1 }));
+}
+function build(grow) {
+  if (!V || !R) return;
+  const g = V.group; while (g.children.length) g.remove(g.children[0]);
+  const G = R.G, Hh = G.H;
+  // Gelände: prismatisches Tal (Querschnitt wie der Fels unter der Mauer), Rauschen
+  const X0 = -1.7 * G.b1, X1 = 1.7 * G.b1, Z0 = -2.4 * Hh - 0.6 * G.b1, Z1 = 1.8 * Hh + 0.4 * G.b1, nx = 140, nz = 110, pos = [], idx = [], tc = [];
+  const cR = lin('#6b6359'), cF = lin('#3f4d33'), cG = lin('#6d7a48');
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+    const x = X0 + (X1 - X0) * i / nx, z = Z0 + (Z1 - Z0) * j / nz, yg = G.yGround(x), top = 1.2 * Hh + 0.08 * Hh * noise(x * 0.6, z * 0.6);
+    const y = Math.min(yg, top) + (yg > 2 ? noise(x, z) * Hh * 0.012 : 0) - (z > 0 ? Math.min(6, z * 0.02) : 0);
+    pos.push(x, y, z);
+    const steep = yg > 2 && yg < top - 2, fo = Math.sin(x * 0.09 + z * 0.07) + Math.sin(z * 0.043 - x * 0.031) > (steep ? 0.9 : -0.3);
+    const c = yg >= top ? (fo ? cF : cG) : fo && !steep ? cF : cR; tc.push(c.r, c.g, c.b);
+  }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const a = i * (nz + 1) + j, b = a + nz + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3)); tg.setIndex(idx); tg.computeVertexNormals();
+  const terr = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })); terr.receiveShadow = true; terr.castShadow = true; g.add(terr);
+  // Mauer, Stausee bei Stauziel, Bach unterwasserseitig
+  V.dam = damSolid(() => [0.6, 0.58, 0.53]); g.add(V.dam);
+  g.add(waterSurface(G.hSZ, lin('#3f6f86'), 0.92));
+  const riv = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(6, G.b0 * 0.5), Z1), new THREE.MeshStandardMaterial({ color: lin('#5c7f8f'), roughness: 0.3 }));
+  riv.rotation.x = -Math.PI / 2; riv.position.set(0, 0.4, Z1 / 2 + G.tAt(0, 0)); g.add(riv);
+  // Licht + Kamera
+  const size = Math.max(2 * G.b1, 2.2 * Hh);
+  V.sun.position.set(-size * 0.6, size * 1.0, size * 0.9); V.sun.target.position.set(0, Hh * 0.4, 0);
+  const sc = V.sun.shadow.camera, e = size * 0.9; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 1; sc.far = size * 4; sc.updateProjectionMatrix();
+  V.fill.position.set(size, size * 0.4, -size);
+  if (grow || !V.placed) { place(); V.placed = true; }
+  FEK = ''; paint();
+}
+function place() {
+  const G = R.G, size = Math.max(2 * G.b1, 2.2 * G.H), f = Math.max(1, 1.5 / V.cam.aspect);
+  V.ctrl.target.set(0, G.H * 0.45, 0); V.cam.position.set(size * 0.55 * f, G.H * 0.9 + size * 0.55 * f, size * 1.9 * f);
+}
+function paint() {
+  if (!V || !R) return;
+  const fe = mode === 'fe';
+  V.group.visible = !fe; document.querySelector('.hint').hidden = mode !== 'mat';
+  if (fe && !V.feCam) {   // FE: näher und flacher auf die Luftseite
+    const G = R.G, size = Math.max(2 * G.b1, 2.2 * G.H), f = Math.max(1, 1.5 / V.cam.aspect); V.ctrl.autoRotate = false; V.feCam = true;
+    V.ctrl.target.set(0, G.H * 0.45, -G.H * 0.1); V.cam.position.set(size * 0.95 * f, G.H * 0.7 + size * 0.42 * f, size * 1.05 * f);
+  }
+  if (!fe) V.feCam = false;
+  if (fe) buildFE(); else if (V.feGroup) V.feGroup.visible = false;
+  if (V.dam) {
+    const E = ETAK === 'c' ? R.etaCk : R.etaTk, M = R.M, col = V.dam.geometry.attributes.color; let o = 0;
+    M.shells.forEach((s, k) => { const rgb = mode !== 'eta' ? [0.6, 0.58, 0.53] : feLin((E[k] > 1 ? [229, 56, 42] : etaRGB(E[k])).map(v => v / 255)); const nv = s.j === M.nz - 1 ? 18 : 12; for (let q = 0; q < nv; q++) { col.setXYZ(o++, ...(q >= 12 ? rgb.map(v => v * 0.9) : rgb)); } });
+    col.needsUpdate = true;
+  }
+  feViewUI();
+  if (!fe) $('memb').hidden = true;
+  else if (SEL === null && FESIT !== 'wl') $('memb').hidden = true;
+  $('ref').hidden = !R.p.ref || fe;
+}
+function legend() {
+  if (!R) return;
+  $('legend').innerHTML = mode === 'eta' ? `<span>η 0</span><span class="ramp"></span><span>1,0</span><span style="color:#e5382a">■ &gt; 1</span><span>· ${ETAK === 'c' ? 'Druck σ<sub>3</sub>/σ<sub>c,zul</sub>' : 'Zug σ<sub>1</sub>/σ<sub>t,zul</sub> – im linearen Modell, Fugen öffnen dort'} über alle ${fmt(R.EC.length)} Kombinationen, beide Seiten</span>`
+    : mode === 'fe' ? feLegend()
+    : `<span>${esc(R.p.name || '')} · Stauziel ${fmt(R.G.hSZ, 1)} m über Gründung</span>`;
+}
+
+/* ---------- FE: Ansichten ---------- */
+let FESIT = 'n', FEQ = 's3', FEF = 'U', FEE = 'min', FESC = null, SEL = null, FEK = '', VC = null;
+const WL = { h: 0, dir: 1, play: true, t: 0, acc: 0, sc: 0 };
+const isEnv = k => !!SM_SIT[k];
+const QLAB = { s3: 'σ₃ Hauptdruck', s1: 'σ₁ Hauptzug', h: 'σ Bogen (waagrecht)', v: 'σ Kragträger (lotrecht)', u: 'Verschiebung zur Luftseite' };
+function viewOptions() {
+  const o = (v, l) => `<option value="${v}"${FESIT === v ? ' selected' : ''}>${esc(l)}</option>`;
+  return `<optgroup label="Hüllkurve je Lastfallgruppe">${Object.keys(SM_SIT).filter(s => R.EC.some(c => c.sit === s)).map(s => o(s, `${SM_SIT[s]}: ${R.EC.filter(c => c.sit === s).length} Kombinationen`)).join('')}</optgroup>` +
+    `<optgroup label="Einzelne Kombination">${R.EC.map((c, i) => o('c:' + i, `${{ n: 'N', a: 'A', e: 'E' }[c.sit]} · ${c.lab}`)).join('')}</optgroup>` +
+    `<optgroup label="Einzellastfall (charakteristisch)">${SM_CASES.map((l, i) => (i === 6 && !R.p.alpha) || (i === 7 && !R.p.ice) ? '' : o('lc:' + i, l)).join('')}</optgroup>` +
+    `<optgroup label="Bewegt">${o('wl', 'Wasserspiegel variabel: G + W(h), h = 0 … Krone')}</optgroup>`;
+}
+/* Werte einer Ansicht: Einzelzustand (Spannungstensor je Seite, Verschiebung) oder Hüllkurve */
+function view() {
+  const key = FESIT + (FESIT === 'wl' ? '@' + WL.h.toFixed(3) : '');
+  if (VC && VC.R === R && VC.key === key) return VC;
+  let out;
+  if (isEnv(FESIT)) { const E = R.envOf(FESIT); out = { env: E, single: false, u: E.u, lab: SM_SIT[FESIT], n: E.n, uLab: E.items[E.wc].lab }; }
+  else {
+    let src, lab;   // [[Spannungen, Verschiebung, Faktor]]
+    if (FESIT.startsWith('lc:')) { const k = +FESIT.slice(3); src = [[R.rc[k], R.U[k], 1]]; lab = SM_CASES[k] + ', charakteristisch'; }
+    else if (FESIT.startsWith('c:')) { const c = R.EC[+FESIT.slice(2)]; src = c.nz.map(([k, f]) => [R.rc[k], R.U[k], f]); lab = `${SM_SIT[c.sit]}: ${c.lab}`; }
+    else {
+      const hs = R.lev.h, x = Math.max(0, Math.min(hs[hs.length - 1], WL.h)); let i = 0; while (i < hs.length - 2 && hs[i + 1] < x) i++;
+      const t = (x - hs[i]) / (hs[i + 1] - hs[i]); src = [[R.rc[0], R.U[0], 1], [smLevel(R, i), R.lev.U[i], 1 - t], [smLevel(R, i + 1), R.lev.U[i + 1], t]];
+      lab = `G + W bei h = ${fmt(WL.h, 1)} m${WL.h > R.G.hSZ + 0.05 ? ' (über Stauziel)' : ''}, charakteristisch`;
+    }
+    const n = R.M.shells.length, S = {}; for (const q of ['hU', 'vU', 'tU', 'hD', 'vD', 'tD']) S[q] = new Float64Array(n);
+    const u = new Float64Array(R.U[0].length);
+    for (const [rc, U, f] of src) { if (!f) continue; for (const q in S) { const a = S[q], b = rc[q]; for (let k = 0; k < n; k++) a[k] += f * b[k]; } for (let k = 0; k < u.length; k++) u[k] += f * U[k]; }
+    out = { S, single: true, u, lab, n: 1 };
+  }
+  out.R = R; out.key = key; return (VC = out);
+}
+function vals(Vw, q, f) {   // Werte je Element für Größe q auf Seite f
+  const n = R.M.shells.length, o = new Float64Array(n), M = R.M;
+  if (q === 'u') { M.shells.forEach((s, k) => { o[k] = s.ids.reduce((a, i) => a + Vw.u[6 * i + 2], 0) / 4 * 1000; }); return o; }
+  if (!Vw.single) { const E = Vw.env, nm = q === 's1' ? 's1max' : q === 's3' ? 's3min' : q + FEE; return E[nm + f]; }
+  const S = Vw.S;
+  for (let k = 0; k < n; k++) { const h = S['h' + f][k], v = S['v' + f][k], t = S['t' + f][k]; o[k] = q === 'h' ? h : q === 'v' ? v : smPrin(h, v, t)[q === 's1' ? 0 : 1]; }
+  return o;
+}
+const govOf = (Vw, q, f, k) => { if (Vw.single || q === 'u') return null; const E = Vw.env, nm = q === 's1' ? 's1maxC' : q === 's3' ? 's3minC' : q + FEE + 'C'; return E.items[E[nm + f][k]]; };
+const autoSc = (span, umax, k) => Math.max(1, Math.round(k * span / Math.max(umax, 1e-6) / 10) * 10);
+
+/* ---------- Lasten und Lagerung einzeichnen ---------- */
+function txtSprite(text, color = '#ffffff', h) {
+  h = (h || 4) * (R ? R.G.H / 80 : 1);
+  const c = document.createElement('canvas'), g = c.getContext('2d'), fs = 44; g.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + 24; c.width = w; c.height = fs + 22;
+  g.font = `600 ${fs}px Inter, system-ui, sans-serif`; g.fillStyle = 'rgba(11,12,12,.72)'; g.fillRect(0, 0, w, c.height); g.fillStyle = color; g.textBaseline = 'middle'; g.fillText(text, 12, c.height / 2 + 2);
+  const tx = new THREE.CanvasTexture(c); tx.minFilter = THREE.LinearFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); sp.scale.set(h * w / c.height, h, 1); sp.renderOrder = 20; return sp;
+}
+function arrow(g, tip, dir, len, color, head) {   // Pfeil mit Spitze bei tip, Richtung dir (Einheitsvektor)
+  const d = new THREE.Vector3(...dir).normalize(), o = new THREE.Vector3(...tip).sub(d.clone().multiplyScalar(len)), hd = head ?? Math.min(len * 0.4, 5);
+  const a = new THREE.ArrowHelper(d, o, len, color, hd, hd * 0.6); a.line.material.depthTest = false; a.cone.material.depthTest = false; a.renderOrder = 15; g.add(a);
+}
+function viewLoads() {   // [[Lastfall, Faktor]] der Ansicht, 'wl' oder null (Hüllkurve)
+  if (FESIT === 'wl') return 'wl';
+  if (isEnv(FESIT)) return null;
+  if (FESIT.startsWith('lc:')) return [[+FESIT.slice(3), 1]];
+  return R.EC[+FESIT.slice(2)].nz;
+}
+const BLUE = 0x5fb4ff, GRY = 0xb8c0bc, RED = 0xff5a4e, ORA = 0xffb347, HOT = '#ff7b6b', COLD = '#6fb7ff';
+function feGlyphs(P) {   // P(i) = verformte Knotenlage
+  const g = new THREE.Group(), G = R.G, M = R.M, p = R.p, a = G.H * 0.22, ic = M.nx / 2 | 0;
+  const colsW = [Math.round(M.nx * 0.2), ic, Math.round(M.nx * 0.8)];
+  const face = (i, j, side) => { const s = M.shells.find(q => q.j === Math.min(j, M.nz - 1) && q.i === Math.min(i, M.nx - 1)); const n = s.el.n, t = G.tAt(M.nY[M.id(i, j)], M.nTh[M.id(i, j)]); return v3.add(P(M.id(i, j)), v3.mul(n, side * t / 2)); };
+  const nOf = i => { const s = M.shells.find(q => q.j === 0 && q.i === Math.min(i, M.nx - 1)); return s.el.n; };
+  const water = (h, f, label) => {   // Wasserdruck: Dreieck je Kragträger, Wasserfläche
+    const pmax = SM.gw * h, L = y => a * Math.min(1.6, f) * Math.max(0, h - y) / Math.max(pmax / SM.gw, 1e-6);
+    for (const i of colsW) for (let j = 0; j <= M.nz; j++) { const y = M.nY[M.id(i, j)]; if (y >= h) continue; const len = L(y); if (len < 1) continue; arrow(g, face(i, j, -1), nOf(i), len, BLUE, Math.min(G.H * 0.05, len * 0.35)); }
+    const ws = waterSurface(h, 0x3f8fc4, 0.3); ws.material = new THREE.MeshBasicMaterial({ color: 0x2f6f9a, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }); ws.renderOrder = 5; g.add(ws);
+    if (label) lab(label, '#8cc8ff');
+  };
+  const L = viewLoads(); let nT = 0;
+  const lab = (txt, col) => { const t = txtSprite(txt, col); t.position.set(0, G.H * (1.12 + 0.075 * nT++), -G.H * 0.2); g.add(t); };
+  if (L === 'wl') water(WL.h, 1, `W: γw·(h − y), h = ${fmt(WL.h, 1)} m`);
+  else if (L) for (const [k, f] of L) {
+    const ff = f === 1 ? '' : fmt(f, 1) + ' × ';
+    if (k === 0) {
+      for (const i of [Math.round(M.nx * 0.1), Math.round(M.nx * 0.3), ic, Math.round(M.nx * 0.7), Math.round(M.nx * 0.9)]) arrow(g, P(M.id(i, M.nz)), [0, -1, 0], a * 0.6, GRY, 3);
+      lab(p.gst === 'block' ? `${ff}G auf den Einzelblöcken (Fugen vor dem Verpressen offen)` : `${ff}G am monolithischen Gewölbe`, '#d0d6d3');
+    } else if (k >= 1 && k <= 3) { const h = [0, G.hSZ, G.hAZ, G.hHW][k]; water(h, 1, `${ff}W ${['', 'Stauziel', 'Absenkziel', 'Hochwasser'][k]}: h = ${fmt(h, 1)} m, p = ${fmt(SM.gw * h)} kN/m² am Fuß`); }
+    else if (k === 4 || k === 5) {
+      const T = R.L.T[k - 4], hot = k === 4, col = hot ? HOT : COLD;
+      lab(`${ff}T ${hot ? 'Sommer' : 'Winter'}: T_m ${hot ? '+' : '−'}${fmt(Math.abs(T.Tm), 1)} K (Krone) … ${hot ? '+' : '−'}${fmt(Math.abs(T.Tmb), 1)} K (Fuß), Luftseite ${hot ? 'wärmer' : 'kälter'} um ${fmt(Math.abs(T.Tg))} K`, col);
+      const pts = []; for (let i = 0; i < M.nx; i++) pts.push(new THREE.Vector3(...face(i, M.nz, 1)), new THREE.Vector3(...face(i + 1, M.nz, 1)));
+      for (const i of [0, M.nx]) for (let j = 0; j < M.nz; j++) pts.push(new THREE.Vector3(...face(i, j, 1)), new THREE.Vector3(...face(i, j + 1, 1)));
+      const ln = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, depthTest: false })); ln.renderOrder = 16; g.add(ln);
+    } else if (k === 6) {
+      const sg = Math.sign(f) || 1;
+      for (let j = 0; j <= M.nz; j += 2) { const q = face(ic, j, 1); arrow(g, v3.add(q, [0, 0, sg > 0 ? a * 0.5 : 0]), [0, 0, sg], a * 0.5, RED, 3); }
+      water(G.hSZ, 0.4, null);
+      lab(`${sg > 0 ? '+' : '−'} E: α = ${fmt(p.alpha, 2)} · Trägheit der Mauer + Westergaard (7/8 α γw √(h(h−y)))`, '#ff8a80');
+    } else if (k === 7) {
+      const s = M.shells.filter(q => q.j === R.L.jI);
+      s.forEach((q, i) => { if (i % 2) return; const c = q.el.c, n = q.el.n, t = q.t; arrow(g, [c[0] - n[0] * t / 2, G.hSZ, c[2] - n[2] * t / 2], n, a * 0.4, ORA, 2.5); });
+      lab(`${ff}Eis: ${fmt(p.ice)} kN/m auf Höhe Stauziel`, '#ffc27a');
+    }
+  }
+  // Lagerung: Felsrand
+  const dark = new THREE.MeshBasicMaterial({ color: R.M.rigid ? 0x5d6468 : 0x8a7f72 }), bs = Math.max(2, G.H / 45);
+  R.M.bnd.forEach((o, nd) => { const b = new THREE.Mesh(new THREE.BoxGeometry(bs, bs, bs), dark); b.position.set(...P(nd)); b.position.y -= bs * 0.3; g.add(b); });
+  const fl = txtSprite(R.M.rigid ? 'Fels starr: Rand eingespannt' : `Felsrand: Federn nach Vogt, E_F = ${fmt(p.Er)} GPa`, '#cfc5b8', 3.5); fl.position.set(0, -G.H * 0.09, M.nodes[M.id(ic, 0)][2]); g.add(fl);
+  if (isEnv(FESIT)) lab('Hüllkurve: Lasten je Kombination verschieden – Einzellastfall oder Kombination wählen', '#9aa19e');
+  return g;
+}
+function buildFE() {
+  const Vw = view(), M = R.M, G = R.G, u = Vw.u;
+  let umax = 0; for (let i = 0; i < M.nodes.length; i++) umax = Math.max(umax, Math.hypot(u[6 * i], u[6 * i + 1], u[6 * i + 2]));
+  let sc0 = autoSc(G.H, umax, 0.05); if (FESIT === 'wl') { if (!WL.sc) { const um = Math.max(...R.lev.U.map((U, k) => Math.abs(R.U[0][6 * R.crown + 2] + U[6 * R.crown + 2]))); WL.sc = autoSc(G.H, um, 0.05); } sc0 = WL.sc; }
+  const sc = FESC ?? sc0, key = [Vw.key, FEQ, FEF, FEE, sc, SEL].join('|');
+  if (FEK === key && V.feGroup) { V.feGroup.visible = true; return; }
+  FEK = key; if (V.feGroup) V.scene.remove(V.feGroup);
+  const P = i => [M.nodes[i][0] + sc * u[6 * i], M.nodes[i][1] + sc * u[6 * i + 1], M.nodes[i][2] + sc * u[6 * i + 2]];
+  const vv = vals(Vw, FEQ, FEF), div = FEQ === 'h' || FEQ === 'v' || FEQ === 'u';
+  let vmax = 1e-9; for (const v of vv) vmax = Math.max(vmax, Math.abs(v));
+  const cval = v => (div ? 0.5 + 0.5 * v / vmax : FEQ === 's3' ? Math.max(0, -v) / vmax : Math.max(0, v) / vmax);
+  const pos = [], col = [], edge = [];
+  M.shells.forEach((s, k) => {
+    const c = feLin(feRGB(cval(vv[k]))), q = s.ids.map(P);
+    [0, 1, 2, 0, 2, 3].forEach(i => { pos.push(...q[i]); col.push(...c); });
+    for (let i = 0; i < 4; i++) edge.push(...q[i], ...q[(i + 1) % 4]);
+  });
+  const g = new THREE.Group(), geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); g.add(mesh);
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(edge, 3));
+  g.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x0b0c0c, transparent: true, opacity: 0.35 })));
+  // unverformte Lage als Linie
+  const ul = []; for (let i = 0; i < M.nx; i++) for (const j of [0, M.nz]) ul.push(...M.nodes[M.id(i, j)], ...M.nodes[M.id(i + 1, j)]);
+  const ug = new THREE.BufferGeometry(); ug.setAttribute('position', new THREE.Float32BufferAttribute(ul, 3)); g.add(new THREE.LineSegments(ug, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })));
+  if (SEL !== null) {   // gewählter Kragträger und Bogen
+    const s = M.shells[SEL], hl = [];
+    for (let j = 0; j < M.nz; j++) hl.push(...P(M.id(s.i, j)), ...P(M.id(s.i, j + 1)), ...P(M.id(s.i + 1, j)), ...P(M.id(s.i + 1, j + 1)));
+    for (let i = 0; i < M.nx; i++) hl.push(...P(M.id(i, s.j)), ...P(M.id(i + 1, s.j)), ...P(M.id(i, s.j + 1)), ...P(M.id(i + 1, s.j + 1)));
+    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hl, 3));
+    const hm = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false })); hm.renderOrder = 14; g.add(hm);
+  }
+  g.add(feGlyphs(P));
+  V.feGroup = g; V.scene.add(g); V.feMesh = mesh; VW = { sc, sc0, vmax, vv, Vw };
+}
+let VW = null;
+function feLegend() {
+  if (!VW) return '';
+  const unit = FEQ === 'u' ? 'mm' : 'N/mm²', side = FEQ === 'u' ? '' : FEF === 'U' ? ', Wasserseite' : ', Luftseite', mm = !VW.Vw.single && (FEQ === 'h' || FEQ === 'v') ? ' ' + FEE : '';
+  const [lo, hi] = FEQ === 's3' ? ['0', '−' + fmt(VW.vmax, 1)] : FEQ === 's1' ? ['0', fmt(VW.vmax, 1)] : ['−' + fmt(VW.vmax, 1), fmt(VW.vmax, 1)];
+  return `<span>${fmt(R.M.shells.length)} Schalen, ${fmt(R.ms / 1000, 2)} s · Verformung ×${fmt(VW.sc)} · ${QLAB[FEQ]}${mm}${side}: ${lo}</span><span class="ramp fe"></span><span>${hi} ${unit} · anklicken: Schnitte</span>`;
+}
+function feViewUI() {
+  const fe = mode === 'fe', box = $('femodes'); box.hidden = !fe && mode !== 'eta'; if (!R || box.hidden) return;
+  const ch = (attr, k, l, on, t = '') => `<button class="chip" data-${attr}="${k}" aria-pressed="${on}"${t ? ` title="${t}"` : ''}>${l}</button>`, sep = '<span class="sep"></span>';
+  if (!fe) { box.innerHTML = ch('etak', 'c', 'Druck σ₃', ETAK === 'c') + ch('etak', 't', 'Zug σ₁', ETAK === 't'); return; }
+  const sc = (VW && VW.sc) || 1, Vw = view();
+  box.innerHTML = `<label class="fesc fesel" title="Hüllkurve, einzelne Kombination, Einzellastfall oder variabler Wasserspiegel">Zeige <select id="fesit" aria-label="Lastfall oder Kombination">${viewOptions()}</select></label>` + sep +
+    [['s3', 'σ₃ Druck'], ['s1', 'σ₁ Zug'], ['h', 'σ Bogen'], ['v', 'σ Kragträger'], ['u', 'Verschiebung']].map(([k, l]) => ch('q', k, l, FEQ === k)).join('') +
+    (FEQ !== 'u' ? sep + ch('f', 'U', 'Wasserseite', FEF === 'U') + ch('f', 'D', 'Luftseite', FEF === 'D') : '') +
+    ((FEQ === 'h' || FEQ === 'v') && !Vw.single ? sep + ch('e', 'min', 'min', FEE === 'min') + ch('e', 'max', 'max', FEE === 'max') : '') +
+    (FESIT === 'wl' ? sep + ch('wlp', '1', WL.play ? '❚❚ Pause' : '▶ Stauen', WL.play) + `<label class="fesc" title="Wasserspiegel über Gründung">h <input type="range" id="wlh" min="0" max="${R.G.hHW}" step="0.1" value="${WL.h}" aria-label="Wasserspiegel"><output id="o_wlh">${fmt(WL.h, 1)} m</output></label>` : '') +
+    sep + `<label class="fesc" title="Überhöhung der Verformung">Überhöhung <input type="range" id="fesc" min="0" max="3.5" step="0.01" value="${Math.log10(sc).toFixed(2)}" aria-label="Überhöhung der Verformung"><output id="o_fesc">×${fmt(sc)}</output></label>` +
+    ch('fesca', '1', 'auto', FESC === null, 'Überhöhung automatisch') + sep + ch('ec', '1', 'Kombinationen', false, 'Lastfallgruppen, Sicherheitsbeiwerte, maßgebende Kombinationen') +
+    `<span class="fecmb">${Vw.single ? esc(Vw.lab) : `${esc(Vw.lab)}, ${fmt(Vw.n)} Kombinationen · Verformung aus ${esc(Vw.uLab)}`}</span>`;
+}
+/* Schnitte durch Kragträger (Spalte i) und Bogen (Reihe j) des gewählten Elements */
+function feSelect(k) {
+  SEL = k; FEK = '';
+  if (k === null) { buildFE(); if (FESIT === 'wl') wlPanel(); else $('memb').hidden = true; return; }
+  buildFE();
+  const M = R.M, s = M.shells[k], Vw = view(), panel = $('memb');
+  const q = FEQ === 'u' ? 's3' : FEQ, qs = q === 'h' || q === 'v' ? q : q;
+  const col = M.shells.filter(o => o.i === s.i).sort((a, b) => a.j - b.j), row = M.shells.filter(o => o.j === s.j).sort((a, b) => a.i - b.i);
+  const series = (list, f, which) => { if (Vw.single) { const v = vals(Vw, q, f); return list.map(o => v[M.shells.indexOf(o)]); } const E = Vw.env, nm = q === 's1' ? 's1max' : q === 's3' ? 's3min' : q + which; return list.map(o => E[nm + f][M.shells.indexOf(o)]); };
+  const both = (q === 'h' || q === 'v') && !Vw.single;
+  const chart = (xs, xl, list, W, H, vert) => {   // vert: Kragträger (y senkrecht), sonst Bogen (Bogenlänge waagrecht)
+    const lines = []; for (const f of ['U', 'D']) { lines.push({ f, d: false, v: series(list, f, both ? 'max' : '') }); if (both) lines.push({ f, d: true, v: series(list, f, 'min') }); }
+    const all = lines.flatMap(l => l.v), vmin = Math.min(0, ...all), vmax = Math.max(0, ...all), pad = 28;
+    const sx = vert ? v => pad + (v - vmin) / Math.max(vmax - vmin, 1e-9) * (W - 2 * pad) : x => pad + (x - xs[0]) / (xs[xs.length - 1] - xs[0]) * (W - 2 * pad);
+    const sy = vert ? y => H - 18 - (y - xs[0]) / (xs[xs.length - 1] - xs[0]) * (H - 34) : v => 12 + (vmax - v) / Math.max(vmax - vmin, 1e-9) * (H - 30);
+    let svg = vert ? `<line x1="${sx(0)}" x2="${sx(0)}" y1="10" y2="${H - 16}" stroke="#fff" stroke-opacity=".4"/>` : `<line x1="${pad}" x2="${W - pad}" y1="${sy(0)}" y2="${sy(0)}" stroke="#fff" stroke-opacity=".4"/>`;
+    const cl = { U: '#5fb4ff', D: '#ffb347' };
+    for (const l of lines) svg += `<polyline fill="none" stroke="${cl[l.f]}" stroke-width="${l.d ? 1.5 : 2}"${l.d ? ' stroke-dasharray="4 3"' : ''} points="${l.v.map((v, i) => vert ? `${sx(v).toFixed(1)},${sy(xs[i]).toFixed(1)}` : `${sx(xs[i]).toFixed(1)},${sy(v).toFixed(1)}`).join(' ')}"/>`;
+    const sel = vert ? col.indexOf(s) : row.indexOf(s);
+    svg += vert ? `<line x1="${pad}" x2="${W - pad}" y1="${sy(xs[sel])}" y2="${sy(xs[sel])}" stroke="#fff" stroke-dasharray="2 3" stroke-opacity=".6"/>` : `<line x1="${sx(xs[sel])}" x2="${sx(xs[sel])}" y1="10" y2="${H - 16}" stroke="#fff" stroke-dasharray="2 3" stroke-opacity=".6"/>`;
+    svg += `<text x="${W - 4}" y="10" fill="#9aa19e" font-size="10" text-anchor="end">${fmt(vmin, 1)} … ${fmt(vmax, 1)} N/mm²</text><text x="4" y="${H - 4}" fill="#9aa19e" font-size="10">${xl}</text>`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${xl}">${svg}</svg>`;
+  };
+  const ys = col.map(o => o.c[1]), ss = row.map(o => o.thc * 180 / Math.PI);
+  const sv = vals(Vw, q, 'U')[k], sd = vals(Vw, q, 'D')[k], gu = govOf(Vw, q, 'U', k), gd = govOf(Vw, q, 'D', k);
+  panel.hidden = false;
+  panel.innerHTML = `<div class="mh"><b>Element auf y = ${fmt(s.c[1], 1)} m, ${fmt(s.thc * 180 / Math.PI, 1)}° · t = ${fmt(s.t, 2)} m</b><button type="button" class="x" data-x aria-label="Auswahl aufheben">×</button></div>
+    <div class="mv">${QLAB[q]}${both ? ' (durchgezogen max, gestrichelt min)' : ''}: <span style="color:#5fb4ff">Wasserseite ${fmt(sv, 2)}</span> · <span style="color:#ffb347">Luftseite ${fmt(sd, 2)}</span> N/mm² · ${esc(Vw.lab)}</div>
+    <div class="mv" style="margin-top:6px">Kragträger (lotrechter Schnitt)</div>${chart(ys, 'Höhe y über Gründung', col, 440, 190, true)}
+    <div class="mv">Bogen auf y = ${fmt(s.c[1], 1)} m (waagrechter Schnitt)</div>${chart(ss, 'Winkel im Bogen (°), Kämpfer links … rechts', row, 440, 120, false)}
+    ${gu ? `<p class="note">maßgebend Wasserseite: ${esc(gu.lab)}${gd && gd !== gu ? ` · Luftseite: ${esc(gd.lab)}` : ''}</p>` : ''}
+    <p class="note">Spannungen in Elementmitte an den Oberflächen (Membran ± Biegung). ${R.p.gst === 'block' ? 'G wirkt nur lotrecht auf den freistehenden Blöcken.' : ''}</p>`;
+}
+/* Wasserspiegel variabel: Ganglinien über h */
+function wlCurves() {
+  if (R.wlc) return R.wlc;
+  const c = R.crown, hs = R.lev.h, n = R.M.shells.length, out = { h: hs, u: [], s3: [], s1: [] };
+  hs.forEach((h, k) => {
+    out.u.push((R.U[0][6 * c + 2] + R.lev.U[k][6 * c + 2]) * 1000);
+    const r = smLevel(R, k); let lo = 1e18, hi = -1e18;
+    for (let e = 0; e < n; e++) for (const f of ['U', 'D']) { const [s1, s3] = smPrin(R.rc[0]['h' + f][e] + r['h' + f][e], R.rc[0]['v' + f][e] + r['v' + f][e], R.rc[0]['t' + f][e] + r['t' + f][e]); lo = Math.min(lo, s3); hi = Math.max(hi, s1); }
+    out.s3.push(lo); out.s1.push(hi);
+  });
+  return (R.wlc = out);
+}
+function wlPanel() {
+  if (mode !== 'fe' || FESIT !== 'wl' || SEL !== null) return;
+  const C = wlCurves(), W = 440, H = 150, pad = 30, hm = C.h[C.h.length - 1], panel = $('memb');
+  const plot = (ys, col, lab, unit, d = 1) => {
+    const lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), sx = h => pad + h / hm * (W - 2 * pad), sy = v => 12 + (hi - v) / Math.max(hi - lo, 1e-9) * (H - 32);
+    const i = Math.min(C.h.length - 2, Math.floor(WL.h / hm * (C.h.length - 1))), t = WL.h / hm * (C.h.length - 1) - i, cur = ys[i] * (1 - t) + ys[i + 1] * t;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${lab}"><line x1="${pad}" x2="${W - pad}" y1="${sy(0)}" y2="${sy(0)}" stroke="#fff" stroke-opacity=".4"/>` +
+      [['hSZ', 'Stauziel'], ['hAZ', 'Absenkziel']].map(([k, l]) => `<line x1="${sx(R.G[k])}" x2="${sx(R.G[k])}" y1="10" y2="${H - 18}" stroke="#8cc8ff" stroke-opacity=".35"/><text x="${sx(R.G[k]) - 3}" y="${H - 20}" fill="#8cc8ff" font-size="9" text-anchor="end">${l}</text>`).join('') +
+      `<polyline fill="none" stroke="${col}" stroke-width="2" points="${ys.map((v, k) => `${sx(C.h[k]).toFixed(1)},${sy(v).toFixed(1)}`).join(' ')}"/><circle cx="${sx(WL.h)}" cy="${sy(cur)}" r="4.5" fill="#fff"/>` +
+      `<text x="${W - 4}" y="10" fill="#9aa19e" font-size="10" text-anchor="end">${lab}: ${fmt(cur, d)} ${unit}</text><text x="4" y="${H - 4}" fill="#9aa19e" font-size="10">Wasserspiegel h = 0 … ${fmt(hm)} m</text></svg>`;
+  };
+  panel.hidden = false;
+  panel.innerHTML = `<div class="mh"><b>Wasserspiegel h = ${fmt(WL.h, 1)} m · G + W(h)</b></div>
+    <div class="mv">Krone im Scheitel: Verschiebung zur Luftseite</div>${plot(C.u, '#7ee787', 'u', 'mm', 1)}
+    <div class="mv">größte Druckspannung σ₃ in der Mauer</div>${plot(C.s3, '#5fb4ff', 'σ₃ min', 'N/mm²', 2)}
+    <div class="mv">größte Zugspannung σ₁</div>${plot(C.s1, '#ffb347', 'σ₁ max', 'N/mm²', 2)}
+    <p class="note">${R.p.gst === 'block' ? 'Leeres Becken: nur G auf den Blöcken. ' : ''}Der Wasserdruck wächst mit h² (Kraft) bzw. h³ (Moment am Fuß) – die Verschiebung steigt erst spät steil an. Element anklicken: Schnitte bei diesem Wasserstand.</p>`;
+}
+function wlTick(dt) {
+  if (mode !== 'fe' || FESIT !== 'wl' || !WL.play || !R) return;
+  WL.acc += dt; if (WL.acc < 0.08) return;
+  let h = WL.h + WL.dir * R.G.hHW / 9 * WL.acc; WL.acc = 0;
+  if (h >= R.G.hHW) { h = R.G.hHW; WL.dir = -1; } if (h <= 0) { h = 0; WL.dir = 1; }
+  wlTo(h);
+}
+function wlTo(h) {
+  WL.h = h; buildFE(); legend();
+  const o = $('o_wlh'), r = $('wlh'); if (o) o.textContent = fmt(h, 1) + ' m'; if (r && document.activeElement !== r) r.value = h;
+  const cm = document.querySelector('#femodes .fecmb'); if (cm) cm.textContent = view().lab;
+  if (SEL !== null) { if (!WL.play || (WL.pt = (WL.pt || 0) + 1) % 3 === 0) feSelect(SEL); } else wlPanel();
+}
+function loop() {
+  requestAnimationFrame(loop);
+  const now = performance.now(); wlTick(Math.min(0.2, (now - (WL.t || now)) / 1000)); WL.t = now;
+  if (V) { V.ctrl.update(); V.renderer.render(V.scene, V.cam); }
+}
+/* Lastfallgruppen (Panel) */
+function ecPanel() {
+  const p = R.p, al = s => R.allow(s), panel = $('memb'); SEL = null;
+  const SH_ = { n: 'Normal', a: 'Hochwasser', e: 'Erdbeben' }, row = s => R.sum[s] ? `<tr><td>${SH_[s]}</td><td class="n">${fmt(SM.FS[s], 1)} / ${fmt(SM.FSt[s], 1)}</td><td class="n">${fmt(al(s).c, 1)} / ${fmt(al(s).t, 2)}</td><td class="n">${fmt(R.sum[s].lo, 2)} / ${fmt(R.sum[s].hi, 2)}</td></tr>` : '';
+  const gov = s => { const E = R.envOf(s); let k = 0; for (let i = 1; i < E.eta.length; i++) if (E.eta[i] > E.eta[k]) k = i; return `<tr><td>${SH_[s]}</td><td class="n">${fmt(E.eta[k], 2)}</td><td>${E.etaK[k] ? 'Zug' : 'Druck'}, ${E.etaF[k] ? 'Luftseite' : 'Wasserseite'}, y = ${fmt(R.M.shells[k].c[1])} m: ${esc(E.items[E.etaC[k]].lab)}</td></tr>`; };
+  panel.hidden = false;
+  panel.innerHTML = `<div class="mh"><b>Lastfallgruppen und Nachweis</b><button type="button" class="x" data-x aria-label="Schließen">×</button></div>
+    <div class="ectab"><table><tr><th>Gruppe</th><th>Kombinationen (alle Beiwerte 1,0)</th></tr>
+    ${['n', 'a', 'e'].filter(s => R.EC.some(c => c.sit === s)).map(s => `<tr><td>${SM_SIT[s]}</td><td>${R.EC.filter(c => c.sit === s).map(c => esc(c.lab)).join('<br>')}</td></tr>`).join('')}</table>
+    <table><tr><th>Gruppe</th><th class="n">FS Druck / Zug</th><th class="n">σ<sub>zul</sub> Druck / Zug</th><th class="n">σ₃ min / σ₁ max</th></tr>${['n', 'a', 'e'].map(row).join('')}</table>
+    <table><tr><th>maßgebend</th><th class="n">η</th><th>Stelle und Kombination</th></tr>${['n', 'a', 'e'].filter(s => R.sum[s]).map(gov).join('')}</table>
+    <p class="note">Talsperren regeln die Eurocodes nicht. Hier: Lastfallgruppen wie in der Talsperrenpraxis, Nachweis mit zulässigen Spannungen σ<sub>zul</sub> = f/FS (f<sub>c</sub> = ${fmt(p.fc)}, f<sub>t</sub> = ${fmt(p.ft, 1)} N/mm²; Druck-FS 3,0 / 2,0 / 1,0 wie USBR-Kriterien, Zug-FS Annahme). Temperatur: mittlere Änderung T<sub>m</sub> = 57,57/(t + 2,44) K je nach Dicke, linearer Unterschied Luft- gegen Wasserseite ±${fmt(p.Tg)} K. Erdbeben pseudostatisch (α = ${fmt(p.alpha, 2)}, Westergaard) – für die Ausführung ist eine dynamische Berechnung nötig. Zug am wasserseitigen Fuß und an den Kronenkämpfern ist im linearen Modell typisch: dort öffnen Gründungs- und Blockfugen.</p></div>`;
+}
+function fePick(e) {
+  if (mode !== 'fe' || !V || !V.feMesh) return;
+  const r = cv.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), V.cam);
+  const hit = ray.intersectObject(V.feMesh, false)[0];
+  feSelect(hit ? Math.floor(hit.faceIndex / 2) : null);
+}
+function hover(e) {
+  if (!V || !R) return;
+  const r = cv.getBoundingClientRect(), ray = new THREE.Raycaster(), tip = $('tip');
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), V.cam);
+  const obj = mode === 'fe' ? V.feMesh : V.dam, hit = obj ? ray.intersectObject(obj, false)[0] : null;
+  if (!hit) { tip.hidden = true; cv.style.cursor = ''; return; }
+  let k; if (mode === 'fe') k = Math.floor(hit.faceIndex / 2); else { let o = 0; k = R.M.shells.findIndex(s => { const nv = s.j === R.M.nz - 1 ? 6 : 4; if (hit.faceIndex < o + nv) return true; o += nv; return false; }); }
+  if (k < 0) { tip.hidden = true; return; }
+  const s = R.M.shells[k]; cv.style.cursor = mode === 'fe' ? 'pointer' : '';
+  tip.hidden = false; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px';
+  tip.innerHTML = mode === 'fe' ? `<b>y = ${fmt(s.c[1], 1)} m · t = ${fmt(s.t, 2)} m</b><br>${QLAB[FEQ]}: ${fmt(VW.vv[k], FEQ === 'u' ? 1 : 2)} ${FEQ === 'u' ? 'mm' : 'N/mm²'}<br>Klicken: Kragträger- und Bogenschnitt` : `<b>Mauer y = ${fmt(s.c[1], 1)} m, t = ${fmt(s.t, 2)} m</b><br>η Druck ${fmt(R.etaCk[k], 2)} · η Zug ${fmt(R.etaTk[k], 2)} (alle Kombinationen)`;
+}
+
+/* ---------- Nachweise, Handrechnung, Lastfälle ---------- */
+function hud() {
+  const big = (v, u, c, col) => `<div><div class="big"${col ? ` style="color:${col}"` : ''}>${v}<small>${u}</small></div><div class="cap">${c}</div></div>`;
+  const eC = Math.max(...Object.values(R.sum).map(s => s.etaC)), sn = R.sum.n;
+  $('hud').innerHTML = big(fmt(R.G.H), ' m', 'Höhe') + big(fmt(R.V / 1e6, 2), ' Mio m³', 'Beton') + big(fmt(eC, 2), '', 'η Druck', etaCSS(eC)) + big(fmt(R.uCrown, 0), ' mm', 'Krone, G + W Stauziel');
+}
+function rows(ch) { return ch.map(c => `<div class="row"><span class="n">${esc(c.name)}</span><span class="v" style="color:${c.eta > 1 ? 'var(--red)' : 'inherit'}">${c.eta ? fmt(c.eta, 2) : '–'}</span><span class="bar"><i style="width:${Math.min(100, c.eta * 100).toFixed(0)}%;background:${etaCSS(c.eta)}"></i></span><span class="d">${esc(c.d)}</span></div>`).join(''); }
+function cards() {
+  const M = R.M, n = M.shells.length, share = s => { const E = R.envOf(s), al = R.allow(s); let A = 0, Ax = 0; M.shells.forEach((q, k) => { for (const f of ['U', 'D']) { A += q.el.area; if (E['s1max' + f][k] > al.t) Ax += q.el.area; } }); return Ax / A; };
+  const grp = s => { const S = R.sum[s]; if (!S) return null; return [`${SM_SIT[s]}`, [
+    { name: 'Druck σ₃', eta: S.etaC, d: `${fmt(S.lo, 2)} N/mm² ≤ ${fmt(S.al.c, 1)} (f_c/${fmt(SM.FS[s], 1)})` },
+    { name: 'Zug σ₁', eta: S.etaT, d: `${fmt(S.hi, 2)} N/mm² gegen ${fmt(S.al.t, 2)} (f_t/${fmt(SM.FSt[s], 1)}) · über zulässig auf ${fmt(share(s) * 100)} % der Oberfläche` }]]; };
+  const kv = [['Schlankheit C (Lombardi)', fmt(R.C, 1)], ['Mittelfläche F', `${fmt(R.F / 1e3, 1)} Tsd. m²`], ['Betonvolumen V', `${fmt(R.V / 1e3)} Tsd. m³`], ['Dicke Krone / Fuß', `${fmt(R.p.tc, 1)} / ${fmt(R.p.tb, 1)} m`], ['Fußdicke / Höhe', fmt(R.p.tb / R.G.H, 3)], ['Radius Krone / Fuß', `${fmt(R.G.Rr(R.G.H))} / ${fmt(R.G.Rr(0))} m`], ['Öffnungswinkel', `${fmt(2 * R.p.phi)}°`], ['Krone, G + W Stauziel', `${fmt(R.uCrown, 1)} mm`], ['Schalen / Rechenzeit', `${fmt(R.M.shells.length)} / ${fmt(R.ms)} ms`]];
+  $('lead2').innerHTML = `${fmt(R.EC.length)} Kombinationen in drei Lastfallgruppen, je Element und Seite die Hauptspannungen. Schlankheit nach Lombardi C = F²/(V·H) = ${fmt(R.C, 1)}.`;
+  $('cards').innerHTML = [grp('n'), grp('a'), grp('e')].filter(Boolean).map(([k, ch]) => `<div class="card"><div class="k">${esc(k)}</div>${rows(ch)}</div>`).join('') + `<div class="card"><div class="k">Kennwerte</div><dl class="kv">${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div>`;
+}
+function hand() {
+  $('hand').innerHTML = `<thead><tr><th>Höhe y</th><th class="n">R</th><th class="n">t</th><th class="n">σ Kesselformel</th><th class="n">σ Bogen FE</th><th class="n">Anteil Bogen</th></tr></thead><tbody>` +
+    R.hand.map(h => `<tr><td>${fmt(h.y)} m</td><td class="n">${fmt(h.R)} m</td><td class="n">${fmt(h.t, 1)} m</td><td class="n">${fmt(h.hand, 2)}</td><td class="n">${fmt(h.fe, 2)}</td><td class="n">${fmt(h.share * 100)} %</td></tr>`).join('') +
+    `</tbody><caption class="note" style="caption-side:bottom;text-align:left;padding-top:8px">Scheitel, Lastfall W Stauziel allein, Membranspannung in N/mm² (− Druck). Oben trägt der Bogen fast alles, unten die Kragträger.</caption>`;
+  const T = R.L.T, p = R.p, G = R.G;
+  const L = [['G', p.gst === 'block' ? 'Eigengewicht auf den freistehenden Blöcken (lotrecht, Kragträger)' : 'Eigengewicht am monolithischen Gewölbe', `γ = ${SM.gam} kN/m³`],
+    ['W', 'Wasserdruck γ_w (h − y) normal zur Wasserseite', `Stauziel ${fmt(G.hSZ, 1)} m · Absenkziel ${fmt(G.hAZ, 1)} m · Hochwasser ${fmt(G.hHW, 1)} m`],
+    ['T', 'Temperatur: mittlere Änderung T_m = 57,57/(t + 2,44) + Unterschied Luft- gegen Wasserseite', `Sommer +${fmt(T[0].Tm, 1)} … +${fmt(T[0].Tmb, 1)} K, Winter −; ΔT ±${fmt(p.Tg)} K`],
+    ['E', 'Erdbeben pseudostatisch: Trägheit + Westergaard bei Stauziel, ±', `α = ${fmt(p.alpha, 2)}`],
+    ['Eis', 'Linienlast auf Höhe Stauziel (nur mit T Winter)', `${fmt(p.ice)} kN/m`]];
+  $('lcs').innerHTML = `<thead><tr><th>Lastfall</th><th>Ansatz</th><th>Werte</th></tr></thead><tbody>${L.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody><caption class="note" style="caption-side:bottom;text-align:left;padding-top:8px">Sohlwasserdruck und Verlandung nicht angesetzt (bei schlanken Gewölbemauern gering). Fels als Federn nach Vogt an Sohle und Flanken.</caption>`;
+}
+function update(grow) {
+  const rf = P.ref && P.ref.img ? P.ref : null; if (rf) { $('refimg').src = rf.img; $('refcap').textContent = rf.cap || ''; }
+  R = smAnalyze(P); VC = null; SEL = null; WL.sc = 0; WL.h = Math.min(WL.h, R.G.hHW);
+  toUI();
+  try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {}
+  hud(); cards(); hand(); build(grow); legend();
+}
+if (HAS3D) {
+  V = makeView(cv, stage);
+  let pd = null;
+  cv.addEventListener('pointerdown', e => { pd = [e.clientX, e.clientY]; });
+  cv.addEventListener('pointerup', e => { if (pd && Math.hypot(e.clientX - pd[0], e.clientY - pd[1]) < 6) fePick(e); pd = null; });
+  $('memb').addEventListener('click', e => { if (e.target.closest('[data-x]')) feSelect(null); });
+  $('refbtn').addEventListener('click', () => $('ref').classList.toggle('big'));
+  $('femodes').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ec) { ecPanel(); return; }
+    if (b.dataset.etak) { ETAK = b.dataset.etak; paint(); legend(); return; }
+    if (b.dataset.wlp) { WL.play = !WL.play; b.textContent = WL.play ? '❚❚ Pause' : '▶ Stauen'; b.setAttribute('aria-pressed', WL.play); return; }
+    if (b.dataset.q) FEQ = b.dataset.q;
+    if (b.dataset.f) FEF = b.dataset.f;
+    if (b.dataset.e) FEE = b.dataset.e;
+    if (b.dataset.fesca) FESC = null;
+    paint(); legend(); if (SEL !== null) feSelect(SEL);
+  });
+  $('femodes').addEventListener('change', e => {
+    if (e.target.id !== 'fesit') return;
+    FESIT = e.target.value; VC = null;
+    if (FESIT === 'wl') { WL.h = 0; WL.dir = 1; WL.play = true; }
+    paint(); legend(); if (SEL !== null) feSelect(SEL); else if (FESIT === 'wl') wlPanel();
+  });
+  $('femodes').addEventListener('input', e => {
+    if (e.target.id === 'wlh') { WL.play = false; const b = document.querySelector('#femodes [data-wlp]'); if (b) { b.textContent = '▶ Stauen'; b.setAttribute('aria-pressed', 'false'); } wlTo(+e.target.value); return; }
+    if (e.target.id !== 'fesc') return;
+    FESC = Math.max(1, Math.round(10 ** +e.target.value)); $('o_fesc').textContent = '×' + fmt(FESC);
+    const a = document.querySelector('#femodes [data-fesca]'); if (a) a.setAttribute('aria-pressed', 'false');
+    buildFE(); legend();
+  });
+  cv.addEventListener('pointermove', hover); cv.addEventListener('pointerleave', () => { $('tip').hidden = true; });
+  requestAnimationFrame(loop);
+} else { $('msg').hidden = false; $('msg').textContent = '3D-Ansicht nicht verfügbar (three.js nicht geladen) – Bemessung läuft trotzdem.'; }
+update(!/still/.test(navigator.userAgent + location.search));
+}
+</script>
+<script>
+/* PDF speichern: im Artifact-Viewer über die downloads-Fähigkeit, sonst (offline, eigener Browser) als normaler Download */
+{ const b = document.getElementById('pdfdl'); let dl = null;
+  if (b && window.claude && claude.use) claude.use('downloads').then(x => { dl = x; }).catch(() => {});
+  if (b) b.addEventListener('click', async () => {
+    const src = b.dataset.src, name = b.dataset.name, msg = document.getElementById('pdfmsg');
+    if (!dl) { const a = document.createElement('a'); a.href = src; a.download = name; document.body.appendChild(a); a.click(); a.remove(); return; }
+    try { const blob = await (await fetch(src)).blob(); await dl.save({ filename: name, data: blob }); if (msg) msg.textContent = 'gespeichert'; }
+    catch (e) { if (msg) msg.textContent = e && e.code === 'declined' ? '' : 'Speichern hier nicht möglich – Seiten oben durchscrollen'; }
+  });
+}
+</script>
+</body>
+</html>
